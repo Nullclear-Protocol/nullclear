@@ -1,0 +1,23 @@
+FROM node:22-slim
+
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@10.28.2 --activate
+
+# Copy workspace manifests & shared package + runner script
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/shared/tsconfig.json ./packages/shared/
+COPY packages/shared/src ./packages/shared/src
+COPY scripts/poly-copy-runner.ts ./scripts/poly-copy-runner.ts
+
+# Install workspace deps + build @nullclear/shared
+RUN pnpm install --no-frozen-lockfile --filter @nullclear/shared --filter . \
+    && pnpm --filter @nullclear/shared build
+
+# Ensure persistent output directory exists
+RUN mkdir -p /app/output
+
+ENV NODE_ENV=production
+
+CMD ["pnpm", "exec", "tsx", "scripts/poly-copy-runner.ts"]

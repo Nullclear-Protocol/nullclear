@@ -2,15 +2,38 @@ import { Hono } from "hono";
 import type { Env } from "../env.js";
 import { getTrendingScans } from "../services/forensics-engine.js";
 import { auditPolymarketWhale } from "../services/poly-api.js";
+import {
+  getPartnerDashboardReport,
+  normalizePartnerHandle
+} from "../services/poly-partners.js";
 import { getPolyStore } from "../services/poly-store.js";
+import { renderPolyAboutHtml } from "../ui/poly-about.js";
 import { renderPolyCalculatorHtml } from "../ui/poly-calculator.js";
 import { renderPolyHomeHtml } from "../ui/poly-home.js";
 import { renderPolyLeaderboardHtml } from "../ui/poly-leaderboard.js";
 import { renderPolyLiveHtml } from "../ui/poly-live.js";
+import {
+  renderPolyPartnerDashboardHtml,
+  renderPolyPartnersHtml
+} from "../ui/poly-partners.js";
+import { renderPolyPricingHtml } from "../ui/poly-pricing.js";
 import { renderPolyTerminalHtml } from "../ui/poly-terminal.js";
 import { renderPolyWhaleHtml } from "../ui/poly-whale.js";
 
 export const polyWebRouter = new Hono<Env>();
+
+// First-touch ?ref=<partner_handle> attribution cookie middleware (90-day attribution window)
+polyWebRouter.use("*", async (c, next) => {
+  await next();
+  const ref = normalizePartnerHandle(c.req.query("ref"));
+  const existingCookie = c.req.header("cookie") || "";
+  if (ref && !/(?:^|;\s*)nc_ref=/i.test(existingCookie)) {
+    c.header(
+      "Set-Cookie",
+      `nc_ref=${encodeURIComponent(ref)}; Path=/; Max-Age=${86400 * 90}; SameSite=Lax; Secure`
+    );
+  }
+});
 
 // GET / — Refreshed Polymarket Policy-Guarded Execution & Whale Auditor Landing Page
 polyWebRouter.get("/", async (c) => {
@@ -76,7 +99,45 @@ polyWebRouter.get("/terminal", (c) => {
   );
 });
 
-// GET /sitemap.xml — Dynamic SEO Sitemap including /, /calculator, /leaderboard, /terminal, all cached D1 /whale/:address pages, plus SafePay & scan pages
+// GET /pricing — Non-Custodial Polygon & Base USDC 30d/90d Pass Checkout
+polyWebRouter.get("/pricing", (c) => {
+  const cookie = c.req.header("cookie") || "";
+  const cookieMatch = cookie.match(/(?:^|;\s*)nc_ref=([^;]+)/i);
+  const referredBy =
+    normalizePartnerHandle(c.req.query("ref")) ||
+    (cookieMatch?.[1] ? normalizePartnerHandle(decodeURIComponent(cookieMatch[1])) : null);
+  return c.html(
+    renderPolyPricingHtml({
+      treasuryWallet: c.env?.TREASURY_WALLET_ADDRESS,
+      referredBy
+    })
+  );
+});
+
+// GET /partners — Zero-Conflict 50% Lifetime USDC Partner Program & Rev-Share Calculator
+polyWebRouter.get("/partners", (c) => {
+  return c.html(renderPolyPartnersHtml());
+});
+
+// GET /about — Operator, Custody & Security Disclosure
+polyWebRouter.get("/about", (c) => {
+  return c.html(renderPolyAboutHtml());
+});
+
+// GET /partner/:handle — Public Read-Only Approved Partner Attribution & Payout Dashboard
+polyWebRouter.get("/partner/:handle", async (c) => {
+  const handle = (c.req.param("handle") || "").trim();
+  const report = await getPartnerDashboardReport(handle, c.env);
+  if (!report) {
+    return c.html(
+      `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Partner Not Found — NullClear Poly</title></head><body style="background:#07090D;color:#F8FAFC;font-family:sans-serif;padding:48px;text-align:center;"><h1>Approved Partner Handle Not Found</h1><p style="color:#94A3B8;margin:12px 0;">NullClear Poly whitelists partner handles to prevent self-referral abuse. Email <a href="mailto:ops@nullclear.dev" style="color:#10B981;">ops@nullclear.dev</a> to activate yours.</p><a href="/partners" style="color:#38BDF8;">&larr; View Partner Program</a></body></html>`,
+      404
+    );
+  }
+  return c.html(renderPolyPartnerDashboardHtml(report));
+});
+
+// GET /sitemap.xml — Dynamic SEO Sitemap including /, /calculator, /leaderboard, /terminal, /pricing, /partners, all cached D1 /whale/:address pages, plus SafePay & scan pages
 polyWebRouter.get("/sitemap.xml", async (c) => {
   const [whales, trending] = await Promise.all([
     getPolyStore(c.env).listAuditedWhales({ limit: 250 }),
@@ -89,6 +150,8 @@ polyWebRouter.get("/sitemap.xml", async (c) => {
     "https://nullclear.com/calculator",
     "https://nullclear.com/leaderboard",
     "https://nullclear.com/terminal",
+    "https://nullclear.com/pricing",
+    "https://nullclear.com/partners",
     ...whales.map((w) => `https://nullclear.com/whale/${w.address}`),
     "https://nullclear.com/safepay",
     "https://nullclear.com/for/freelancers",

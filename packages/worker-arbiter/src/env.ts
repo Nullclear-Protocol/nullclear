@@ -29,6 +29,7 @@ export interface Env {
     BASE_RPC_URL?: string;
     BASE_MAINNET_RPC_URL?: string;
     BASE_SEPOLIA_RPC_URL?: string;
+    POLYGON_RPC_URL?: string;
     ETH_RPC_URL?: string;
     SOLANA_RPC_URL?: string;
     NULLCLEAR_BUILDER_CODE?: string;

@@ -174,16 +174,16 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
           <div class="mono" style="font-size:11.5px;color:var(--muted);">Drag: ${r.scenarios.slip10.dragPctOfVolume}% of vol</div>
         </div>
         <div class="card-muted">
-          <div class="mono" style="font-size:11px;color:var(--dim);">MAKER GUARDED PNL (0% FEE)</div>
-          <div class="mono" style="font-size:22px;font-weight:800;margin-top:4px;color:var(--emerald);">
-            ${escapeHtml(formatSignedUsd(r.makerSimulatedPnlUsd))}
+          <div class="mono" style="font-size:11px;color:var(--dim);">EST. PASSIVE LIMIT RANGE (0% FEE)*</div>
+          <div class="mono" style="font-size:19px;font-weight:800;margin-top:4px;color:var(--emerald);">
+            ${escapeHtml(formatSignedUsd(r.makerSimulatedPnlLowUsd))} &ndash; ${escapeHtml(formatSignedUsd(r.makerSimulatedPnlHighUsd))}
           </div>
-          <div class="mono" style="font-size:11.5px;color:var(--muted);">postOnly limit strategy</div>
+          <div class="mono" style="font-size:11px;color:var(--muted);">Adverse-selection adjusted</div>
         </div>
         <div class="card-muted">
-          <div class="mono" style="font-size:11px;color:var(--dim);">AUDITED VOLUME / AVG ENTRY</div>
+          <div class="mono" style="font-size:11px;color:var(--dim);">AUDITED VOLUME / EPISODES</div>
           <div class="mono" style="font-size:22px;font-weight:800;margin-top:4px;">$${r.totalVolumeUsd.toLocaleString()}</div>
-          <div class="mono" style="font-size:11.5px;color:var(--muted);">${r.tradeCount} fills &middot; avg ${(r.avgEntryPrice * 100).toFixed(1)}¢</div>
+          <div class="mono" style="font-size:11.5px;color:var(--muted);">${r.logicalOrderCount} orders (${r.tradeCount} fills) &middot; avg ${(r.avgEntryPrice * 100).toFixed(1)}¢</div>
         </div>
       </div>
 
@@ -212,6 +212,9 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
           <div>1.0¢ Slip Drag: <strong>$${r.scenarios.slip10.totalDragUsd.toLocaleString()}</strong></div>
           <div>2.0¢ Slip Drag: <strong>$${r.scenarios.slip20.totalDragUsd.toLocaleString()}</strong></div>
         </div>
+        <p style="font-size:11.5px;color:var(--dim);margin-top:10px;line-height:1.5;">
+          * <strong>Passive Limit Caveat:</strong> ${escapeHtml(r.makerCaveat)}
+        </p>
       </div>
 
       <div class="card">

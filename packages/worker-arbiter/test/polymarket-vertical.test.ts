@@ -4,10 +4,12 @@ import {
   POLYMARKET_2026_FEE_RATES,
   POLYMARKET_CHAIN_ID,
   POLYMARKET_COLLATERAL,
+  POLY_PASS_PLANS,
   buildClobV2OrderStruct,
   calculateCopyTaxComparison,
   calculatePolymarketTakerFee,
   calculateWeightedVolume,
+  checkPolymarketGeoCompliance,
   evaluatePolymarketPolicy,
   floorToTickSize,
   getRetailTakerRebateRate,
@@ -20,11 +22,16 @@ import {
 } from "@nullclear/shared";
 import app from "../src/index.js";
 import { getPolyStore } from "../src/services/poly-store.js";
+import { getPolyCommercialStore } from "../src/services/poly-partners.js";
 import {
   buildLiveWhaleAlertRecord,
   formatByoWebhookPayload
 } from "../src/services/poly-alerts.js";
-import { parseClobBookLevels } from "../src/services/poly-api.js";
+import {
+  parseClobBookLevels,
+  parseLeaderboardProfileV2,
+  parsePositionsSummaryV2
+} from "../src/services/poly-api.js";
 
 describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-Tax & Policy Engine", () => {
   const testEnv = {
@@ -38,23 +45,27 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
 
   beforeEach(() => {
     getPolyStore().reset();
+    getPolyCommercialStore().reset();
   });
 
   // --------------------------------------------------------------------------
-  // 1. Exact 2026 Polymarket Category Taker Fee Math across all categories & probs
+  // 1. Exact Nov 20, 2026 Polymarket Category Taker Fee Math across all categories & probs
   // --------------------------------------------------------------------------
-  it("computes exact 2026 category taker fee math across all categories and probability points (0.05, 0.50, 0.95)", () => {
+  it("computes exact Nov 20, 2026 category taker fee math across all categories and probability points (0.05, 0.50, 0.95)", () => {
     const expectedRates: Record<PolymarketCategory, number> = {
-      crypto: 0.072,
-      economics: 0.05,
-      culture: 0.05,
-      weather: 0.05,
+      crypto_short: 0.05,
+      sports: 0.05,
+      elections: 0.05,
+      finance: 0.05,
+      tech: 0.05,
+      combos: 0.05,
+      politics: 0.01,
+      crypto: 0.01,
+      economics: 0.01,
+      culture: 0.01,
+      weather: 0.01,
+      mentions: 0.01,
       other: 0.05,
-      finance: 0.04,
-      politics: 0.04,
-      mentions: 0.04,
-      tech: 0.04,
-      sports: 0.03,
       geopolitics: 0.0
     };
 
@@ -92,13 +103,13 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
       }
     }
 
-    // Verify peak fee curve at 0.50 vs tails 0.05 / 0.95 for Crypto
-    const fee05 = calculatePolymarketTakerFee({ shares: 1000, price: 0.05, category: "crypto" });
-    const fee50 = calculatePolymarketTakerFee({ shares: 1000, price: 0.5, category: "crypto" });
-    const fee95 = calculatePolymarketTakerFee({ shares: 1000, price: 0.95, category: "crypto" });
-    expect(fee50.netFeeUsd).toBeCloseTo(18.0, 6); // 1000 * 0.072 * 0.25 = $18.00
-    expect(fee05.netFeeUsd).toBeCloseTo(3.42, 6); // 1000 * 0.072 * 0.0475 = $3.42
-    expect(fee95.netFeeUsd).toBeCloseTo(3.42, 6);
+    // Verify peak fee curve at 0.50 vs tails 0.05 / 0.95 for 5%-tier (sports / crypto_short)
+    const fee05 = calculatePolymarketTakerFee({ shares: 1000, price: 0.05, category: "crypto_short" });
+    const fee50 = calculatePolymarketTakerFee({ shares: 1000, price: 0.5, category: "crypto_short" });
+    const fee95 = calculatePolymarketTakerFee({ shares: 1000, price: 0.95, category: "crypto_short" });
+    expect(fee50.netFeeUsd).toBeCloseTo(12.5, 6); // 1000 * 0.05 * 0.25 = $12.50 ($1.25 / 100 shares = 2.5% of spend)
+    expect(fee05.netFeeUsd).toBeCloseTo(2.375, 6); // 1000 * 0.05 * 0.0475 = $2.375
+    expect(fee95.netFeeUsd).toBeCloseTo(2.375, 6);
 
     // Live API fee metadata override works
     const overridden = calculatePolymarketTakerFee({
@@ -236,7 +247,7 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
 
     // Copy-Tax side-by-side comparison proves Maker Guard dramatically lowers drag vs Taker Copy
     const cmp = calculateCopyTaxComparison({
-      category: "crypto",
+      category: "crypto_short",
       entryPrice: 0.5,
       orderSizeUsd: 250,
       orderType: "taker",
@@ -244,7 +255,7 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
       competitorBotFeePct: 1.0,
       nullclearBuilderFeePct: 0.4
     });
-    expect(cmp.takerComparison.polymarketFeeUsd).toBeGreaterThan(8);
+    expect(cmp.takerComparison.polymarketFeeUsd).toBeGreaterThan(6);
     expect(cmp.makerComparison.polymarketFeeUsd).toBe(0);
     expect(cmp.makerComparison.slippageCostUsd).toBe(0);
     expect(cmp.savingsUsdPerTrade).toBeGreaterThan(10);
@@ -263,8 +274,8 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
       maxSlippageCents: 1.0,
       maxFeeDragPct: 2.5,
       makerOnlyMode: false,
-      allowedCategories: ["geopolitics", "politics", "economics"],
-      blockedCategories: ["crypto"],
+      allowedCategories: ["geopolitics", "politics", "economics", "sports"],
+      blockedCategories: ["crypto_short", "crypto"],
       active: true
     };
 
@@ -323,10 +334,10 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
     expect(highSlip.verdict).toBe("BLOCKED");
     expect(highSlip.rejectionCodes).toContain("SLIPPAGE_EXCEEDED");
 
-    // 5. maxFeeDragPct violation (economics 5% feeRate at $0.20 => 4.0% taker fee > 2.5% cap)
+    // 5. maxFeeDragPct violation (sports 5% feeRate at $0.20 => 4.0% taker fee > 2.5% cap)
     const highDrag = evaluatePolymarketPolicy(
       policy,
-      { ...baseCandidate, category: "economics", triggerPrice: 0.2, liveBookAsk: 0.2 },
+      { ...baseCandidate, category: "sports", triggerPrice: 0.2, liveBookAsk: 0.2 },
       { rolling24hSpendUsd: 0, dailyRealizedAndMtmLossUsd: 0 }
     );
     expect(highDrag.verdict).toBe("BLOCKED");
@@ -606,6 +617,29 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
     expect(parsed.bidDepthUsd).toBeGreaterThan(0);
     expect(parsed.askDepthUsd).toBeGreaterThan(0);
 
+    // Positions V2 parser extracts BOTH total_pnl AND matching portfolio volume so Copy-Tax drag scales accurately
+    const posSummary = parsePositionsSummaryV2([
+      {
+        name: "pleaseletmealone",
+        total_pnl: 22.5,
+        entry_cost_usdc: 4955.0,
+        total_cost_usdc: 4955.0,
+        total_size: 15000,
+        avg_price: 0.991
+      },
+      {
+        name: "pleaseletmealone",
+        total_pnl: -2488.5,
+        entry_cost_usdc: 2994.0,
+        total_cost_usdc: 2994.0,
+        total_size: 8000,
+        avg_price: 0.998
+      }
+    ]);
+    expect(posSummary.displayName).toBe("pleaseletmealone");
+    expect(posSummary.reportedPnlUsd).toBeCloseTo(-2466.0, 2);
+    expect(posSummary.reportedVolumeUsd).toBeCloseTo(15000 * 0.991 + 8000 * 0.998, 1);
+
     // Admin seeder MUST reject unauthorized requests in production
     const unauthRes = await app.fetch(
       new Request("https://nullclear.com/api/poly/admin/seed-leaderboard", {
@@ -622,5 +656,394 @@ describe("NullClear Polymarket Vertical — 2026 Fee Math, Tick Flooring, Copy-T
       { ...testEnv, ENVIRONMENT: "production" }
     );
     expect(noTokenProdRes.status).toBe(403);
+  });
+
+  // --------------------------------------------------------------------------
+  // 7. Split Child-Fill Consolidation, Market-Maker Symmetry & Honest Passive Limit Range
+  // --------------------------------------------------------------------------
+  it("merges split child fills without false HFT flags, detects two-sided market-makers, and models conservative passive-limit range", () => {
+    // Conviction whale splitting one $15K geopolitics entry into 15 fills over 2 minutes
+    const splitFills: WhaleTradeSample[] = Array.from({ length: 15 }, (_, i) => ({
+      id: `split-${i}`,
+      assetId: "geo_conviction_asset_1",
+      marketTitle: "Diplomatic ceasefire signed before Q3?",
+      category: "geopolitics",
+      side: "BUY",
+      price: 0.4,
+      sizeShares: 2500,
+      notionalUsd: 1000,
+      timestampMs: 1795000000000 + i * 8_000, // 8 sec apart on SAME asset & side
+      bookDepthUsd: 120000,
+      realizedPnlUsd: 600
+    }));
+
+    const splitAudit = simulateWhaleCopyability({
+      address: "0x1111222233334444555566667777888899990000",
+      trades: splitFills,
+      reportedPnlUsd: 9000
+    });
+    expect(splitAudit.logicalOrderCount).toBe(1);
+    expect(splitAudit.redFlags.map((f) => f.code)).not.toContain("HFT_SCALPING_UNCOPYABLE");
+    // Honest passive limit range (never naive 0.92x)
+    expect(splitAudit.makerSimulatedPnlLowUsd).toBeLessThan(splitAudit.makerSimulatedPnlHighUsd);
+    expect(splitAudit.makerSimulatedPnlHighUsd).toBeLessThan(splitAudit.naivePnlUsd * 0.8);
+    expect(splitAudit.makerCaveat).toContain("adverse selection");
+
+    // Dual-sided rapid flipping market maker
+    const mmTrades: WhaleTradeSample[] = [0, 1, 2, 3].flatMap((i) => [
+      {
+        id: `mm-b-${i}`,
+        assetId: `mm_asset_${i}`,
+        marketTitle: "US Senate confirms cabinet nominee?",
+        category: "politics" as PolymarketCategory,
+        side: "BUY" as const,
+        price: 0.49,
+        sizeShares: 4000,
+        notionalUsd: 1960,
+        timestampMs: 1795000000000 + i * 3_600_000,
+        realizedPnlUsd: 100
+      },
+      {
+        id: `mm-s-${i}`,
+        assetId: `mm_asset_${i}`,
+        marketTitle: "US Senate confirms cabinet nominee?",
+        category: "politics" as PolymarketCategory,
+        side: "SELL" as const,
+        price: 0.51,
+        sizeShares: 4000,
+        notionalUsd: 2040,
+        timestampMs: 1795000000000 + i * 3_600_000 + 180_000, // flipped 3 min later
+        realizedPnlUsd: 100
+      }
+    ]);
+    const mmAudit = simulateWhaleCopyability({
+      address: "0x2222333344445555666677778888999900001111",
+      trades: mmTrades,
+      reportedPnlUsd: 800
+    });
+    expect(mmAudit.redFlags.map((f) => f.code)).toContain("MARKET_MAKER_SYMMETRY");
+  });
+
+  // --------------------------------------------------------------------------
+  // 8. Edge Geoblocking (HTTP 451 on Live Execution; Global Paper & Analytics)
+  // --------------------------------------------------------------------------
+  it("enforces Polymarket International geoblocking on Live execution while keeping Paper Mode & analytics accessible", async () => {
+    expect(checkPolymarketGeoCompliance("US").allowed).toBe(false);
+    expect(checkPolymarketGeoCompliance("GB").allowed).toBe(false);
+    expect(checkPolymarketGeoCompliance("CA", "ON").allowed).toBe(false);
+    expect(checkPolymarketGeoCompliance("CA", "NS").allowed).toBe(true);
+    expect(checkPolymarketGeoCompliance("JP").allowed).toBe(true);
+
+    // Live execution from restricted US jurisdiction -> HTTP 451 GEO_RESTRICTED
+    const blockedLiveRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/terminal/execute", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-test-cf-country": "US"
+        },
+        body: JSON.stringify({
+          userId: "us_trader",
+          mode: "live",
+          assetId: "pos_geo_1",
+          marketTitle: "Ceasefire?",
+          category: "geopolitics",
+          side: "BUY",
+          orderSizeUsd: 50,
+          triggerPrice: 0.4,
+          liveBookAsk: 0.405,
+          skipLiveBookFetch: true
+        })
+      }),
+      testEnv
+    );
+    expect(blockedLiveRes.status).toBe(451);
+    const blockedLiveJson = (await blockedLiveRes.json()) as any;
+    expect(blockedLiveJson.error).toBe("GEO_RESTRICTED");
+
+    // Paper Mode from US jurisdiction -> HTTP 200 allowed
+    const allowedPaperRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/terminal/execute", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-test-cf-country": "US"
+        },
+        body: JSON.stringify({
+          userId: "us_trader",
+          mode: "paper",
+          assetId: "pos_geo_1",
+          marketTitle: "Ceasefire?",
+          category: "geopolitics",
+          side: "BUY",
+          orderSizeUsd: 50,
+          triggerPrice: 0.4,
+          liveBookAsk: 0.405,
+          skipLiveBookFetch: true
+        })
+      }),
+      testEnv
+    );
+    expect(allowedPaperRes.status).toBe(200);
+  });
+
+  // --------------------------------------------------------------------------
+  // 9. Partner Whitelist, Anti-Self-Referral, Polygon/Base 30d/90d USDC Passes & Dodged Bullets
+  // --------------------------------------------------------------------------
+  it("supports approved partner whitelist, blocks self-referrals, activates 90d Polygon USDC passes, sets ?ref= cookie, and tracks Dodged Bullets", async () => {
+    const adminEnv = { ...testEnv, POLY_ADMIN_TOKEN: "poly-secret-token" };
+    const partnerWallet = "0xaaaa000000000000000000000000000000001111";
+    const buyerWallet = "0xbbbb000000000000000000000000000000002222";
+
+    // 1. Whitelist an approved partner via admin API
+    const upsertRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/admin/partners", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": "poly-secret-token"
+        },
+        body: JSON.stringify({
+          handle: "polyalerthub",
+          displayName: "PolyAlertHub",
+          payoutWallet: partnerWallet,
+          payoutChain: "polygon",
+          revShareBps: 5000,
+          approved: true
+        })
+      }),
+      adminEnv
+    );
+    expect(upsertRes.status).toBe(200);
+
+    // 2. First-touch ?ref= attribution sets nc_ref cookie on nullclear.com
+    const refLandingRes = await app.fetch(
+      new Request("https://nullclear.com/leaderboard?ref=polyalerthub"),
+      testEnv
+    );
+    expect(refLandingRes.status).toBe(200);
+    expect(refLandingRes.headers.get("set-cookie")).toContain("nc_ref=polyalerthub");
+
+    // 3. Activate 90-day Pro Polygon USDC Pass ($249 => $124.50 partner rev-share)
+    const txHash1 = "0x" + "1".repeat(64);
+    const actRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/pass/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          walletAddress: buyerWallet,
+          planId: "pro_90d",
+          chain: "polygon",
+          txHash: txHash1,
+          partnerHandle: "polyalerthub",
+          skipOnchainRpcForTest: true
+        })
+      }),
+      testEnv
+    );
+    expect(actRes.status).toBe(200);
+    const actJson = (await actRes.json()) as any;
+    expect(actJson.pass.tier).toBe("pro");
+    expect(actJson.pass.billingCycle).toBe("90d");
+    expect(actJson.pass.amountUsdc).toBe(POLY_PASS_PLANS.pro_90d.priceUsdc);
+    expect(actJson.pass.partnerCommissionUsdc).toBe(124.5);
+    expect(actJson.pass.commissionStatus).toBe("accrued");
+
+    // 4. Duplicate txHash replay -> HTTP 409
+    const dupRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/pass/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          walletAddress: buyerWallet,
+          planId: "pro_90d",
+          chain: "polygon",
+          txHash: txHash1,
+          skipOnchainRpcForTest: true
+        })
+      }),
+      testEnv
+    );
+    expect(dupRes.status).toBe(409);
+
+    // 5. Self-referral attempt (partner buys with own payout wallet) -> $0 commission, self_referral_blocked
+    const txHash2 = "0x" + "2".repeat(64);
+    const selfRefRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/pass/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          walletAddress: partnerWallet,
+          planId: "starter_30d",
+          chain: "polygon",
+          txHash: txHash2,
+          partnerHandle: "polyalerthub",
+          skipOnchainRpcForTest: true
+        })
+      }),
+      testEnv
+    );
+    expect(selfRefRes.status).toBe(200);
+    const selfRefJson = (await selfRefRes.json()) as any;
+    expect(selfRefJson.pass.partnerCommissionUsdc).toBe(0);
+    expect(selfRefJson.pass.commissionStatus).toBe("self_referral_blocked");
+
+    // 6. Public Partner Dashboard HTML & JSON + /pricing & /partners pages
+    const [partnerJsonRes, partnerHtmlRes, pricingRes, partnersPageRes] = await Promise.all([
+      app.fetch(new Request("https://nullclear.com/api/poly/partner/polyalerthub"), testEnv),
+      app.fetch(new Request("https://nullclear.com/partner/polyalerthub"), testEnv),
+      app.fetch(new Request("https://nullclear.com/pricing?ref=polyalerthub"), testEnv),
+      app.fetch(new Request("https://nullclear.com/partners"), testEnv)
+    ]);
+    expect(partnerJsonRes.status).toBe(200);
+    const partnerData = (await partnerJsonRes.json()) as any;
+    expect(partnerData.stats.accruedPendingUsdc).toBe(124.5);
+    expect(partnerData.stats.activePasses).toBe(2);
+
+    expect(partnerHtmlRes.status).toBe(200);
+    expect(await partnerHtmlRes.text()).toContain("PolyAlertHub");
+
+    expect(pricingRes.status).toBe(200);
+    const pricingHtml = await pricingRes.text();
+    expect(pricingHtml).toContain("Referred by");
+    expect(pricingHtml).toContain("polyalerthub");
+
+    expect(partnersPageRes.status).toBe(200);
+    expect(await partnersPageRes.text()).toContain("50% Lifetime USDC Rev-Share");
+
+    // 7. Dodged Bullets Counterfactual Ledger automatically logs blocked trades
+    const blockExecRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/terminal/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: "dodger_user_1",
+          mode: "paper",
+          assetId: "pos_btc_5m",
+          marketTitle: "BTC Up or Down — 5m Interval",
+          category: "crypto_short",
+          side: "BUY",
+          orderSizeUsd: 100,
+          triggerPrice: 0.5,
+          liveBookAsk: 0.53,
+          skipLiveBookFetch: true
+        })
+      }),
+      testEnv
+    );
+    expect(blockExecRes.status).toBe(200);
+    expect(((await blockExecRes.json()) as any).verdict).toBe("BLOCKED");
+
+    const dodgedRes = await app.fetch(
+      new Request("https://nullclear.com/api/poly/dodged-bullets?userId=dodger_user_1"),
+      testEnv
+    );
+    expect(dodgedRes.status).toBe(200);
+    const dodgedJson = (await dodgedRes.json()) as any;
+    expect(dodgedJson.blockedCount).toBe(1);
+    expect(dodgedJson.totalFrictionSavedUsd).toBeGreaterThan(5);
+
+    // 8. Leaderboard single-user profile parser extracts official period-matched PnL + Volume
+    const lbParsed = parseLeaderboardProfileV2({
+      data: {
+        user_id: "0xcb8deb73fbdd20b366d51c91e6e2c80365368d08",
+        pnl: 2272161.5374,
+        volume: 10239257.7126,
+        user_name: "pleaseletmealone"
+      }
+    });
+    expect(lbParsed.displayName).toBe("pleaseletmealone");
+    expect(lbParsed.reportedPnlUsd).toBe(2272161.54);
+    expect(lbParsed.reportedVolumeUsd).toBe(10239257.71);
+  });
+
+  it("applies a subtle extended-period win-rate nudge (-6..+6) only when >= 10 resolved positions exist", () => {
+    const baseTrades: WhaleTradeSample[] = [
+      {
+        id: "t1",
+        assetId: "a1",
+        marketTitle: "Fed holds rates in March?",
+        category: "economics",
+        side: "BUY",
+        price: 0.6,
+        sizeShares: 2000,
+        notionalUsd: 1200,
+        timestampMs: 1795000000000,
+        realizedPnlUsd: 400
+      },
+      {
+        id: "t2",
+        assetId: "a2",
+        marketTitle: "CPI below 2.5%?",
+        category: "economics",
+        side: "BUY",
+        price: 0.55,
+        sizeShares: 2000,
+        notionalUsd: 1100,
+        timestampMs: 1795300000000,
+        realizedPnlUsd: 250
+      }
+    ];
+
+    const baseline = simulateWhaleCopyability({
+      address: "0x1111111111111111111111111111111111111111",
+      trades: baseTrades,
+      reportedPnlUsd: 650,
+      reportedVolumeUsd: 8000
+    });
+    const highWr = simulateWhaleCopyability({
+      address: "0x1111111111111111111111111111111111111111",
+      trades: baseTrades,
+      reportedPnlUsd: 650,
+      reportedVolumeUsd: 8000,
+      resolvedWins: 85,
+      resolvedLosses: 15,
+      resolvedSpanDays: 45
+    });
+    const lowWr = simulateWhaleCopyability({
+      address: "0x1111111111111111111111111111111111111111",
+      trades: baseTrades,
+      reportedPnlUsd: 650,
+      reportedVolumeUsd: 8000,
+      resolvedWins: 30,
+      resolvedLosses: 70,
+      resolvedSpanDays: 45
+    });
+    const tinySample = simulateWhaleCopyability({
+      address: "0x1111111111111111111111111111111111111111",
+      trades: baseTrades,
+      reportedPnlUsd: 650,
+      reportedVolumeUsd: 8000,
+      resolvedWins: 5,
+      resolvedLosses: 0,
+      resolvedSpanDays: 45
+    });
+
+    expect(baseline.winRateScoreNudge).toBe(0);
+    expect(tinySample.winRateScoreNudge).toBe(0);
+    expect(highWr.winRateScoreNudge).toBeGreaterThan(0);
+    expect(highWr.winRateScoreNudge).toBeLessThanOrEqual(6);
+    expect(lowWr.winRateScoreNudge).toBeLessThan(0);
+    expect(lowWr.winRateScoreNudge).toBeGreaterThanOrEqual(-6);
+    expect(highWr.copyabilityScore).toBeGreaterThan(baseline.copyabilityScore);
+    expect(lowWr.copyabilityScore).toBeLessThan(baseline.copyabilityScore);
+
+    // Smart-contract NegRisk Conversion arber (e.g. kaxel78) MUST be classified NEGRISK_ARBER & capped at Grade D/F
+    const arberAudit = simulateWhaleCopyability({
+      address: "0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85",
+      trades: baseTrades,
+      reportedPnlUsd: 728_000,
+      reportedVolumeUsd: 1_200_000,
+      activityProfile: {
+        totalEvents: 100,
+        conversionCount: 10,
+        mergeCount: 14,
+        tradeCount: 76
+      }
+    });
+    expect(arberAudit.whaleArchetype).toBe("NEGRISK_ARBER");
+    expect(["D", "F"]).toContain(arberAudit.copyabilityGrade);
+    expect(arberAudit.copyabilityScore).toBeLessThanOrEqual(42);
+    expect(arberAudit.redFlags.map((f) => f.code)).toContain("NEGRISK_CONVERSION_ARBER");
   });
 });

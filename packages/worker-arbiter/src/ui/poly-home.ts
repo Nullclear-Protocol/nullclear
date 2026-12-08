@@ -208,7 +208,7 @@ export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
           <div class="mono" style="font-size:11px;color:var(--cyan);margin-bottom:8px;">TOOL 01 &middot; /calculator</div>
           <h3 style="font-size:17px;font-weight:700;margin-bottom:6px;">2026 Fee &amp; Copy-Tax Calculator</h3>
           <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px;">
-            Compare exact 2026 category taker fees (7.2% Crypto vs 0% Geopolitics), fill slippage, and Taker vs. Maker breakeven edge.
+            Compare exact Nov 20, 2026 category taker fees (5% Sports/Elections/5m Crypto vs 1% Macro vs 0% Geopolitics), fill slippage, and Taker vs. Limit breakeven edge.
           </p>
           <span class="mono" style="font-size:12.5px;color:var(--emerald);font-weight:700;">Calculate Copy-Tax &rarr;</span>
         </a>

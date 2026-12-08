@@ -14,6 +14,7 @@ import { safepayWebRouter } from "./routes/safepay-web.js";
 import { polyApiRouter } from "./routes/poly.js";
 import { polyWebRouter } from "./routes/poly-web.js";
 import { runPolymarketLiveFeedCron } from "./services/poly-alerts.js";
+import { runPolymarketWhaleDiscoveryCron } from "./services/poly-api.js";
 import { proxyRouter, handleUrlProxyRequest } from "./routes/proxy.js";
 import { gatewaysRouter, gatewayProxyRouter } from "./routes/gateways.js";
 import { radarRouter } from "./routes/radar.js";
@@ -153,9 +154,12 @@ app.use("*", async (c, next) => {
       p === "/calculator" ||
       p === "/leaderboard" ||
       p === "/terminal" ||
+      p === "/pricing" ||
+      p === "/partners" ||
       p === "/sitemap.xml" ||
       p === "/robots.txt" ||
-      p.startsWith("/whale/")
+      p.startsWith("/whale/") ||
+      p.startsWith("/partner/")
     ) {
       return polyWebRouter.fetch(c.req.raw, c.env);
     }
@@ -209,6 +213,9 @@ app.get("/live", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/calculator", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/whale/:address", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/terminal", (c) => polyWebRouter.fetch(c.req.raw, c.env));
+app.get("/pricing", (c) => polyWebRouter.fetch(c.req.raw, c.env));
+app.get("/partners", (c) => polyWebRouter.fetch(c.req.raw, c.env));
+app.get("/partner/:handle", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 
 // Public Cryptographic Receipt Verifier (/receipt/:id & /v1/receipt/:id)
 app.route("/", receiptRouter);
@@ -249,7 +256,8 @@ export async function scheduled(
     runWatchtowerCronTick(env),
     runEcosystemCrawlAndAudit(env),
     syncBaseEip3009Logs(env),
-    runPolymarketLiveFeedCron(env)
+    runPolymarketLiveFeedCron(env),
+    runPolymarketWhaleDiscoveryCron(env)
   ]);
   if (ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(task);

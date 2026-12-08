@@ -9,6 +9,7 @@ import {
   simulateWhaleCopyability,
   type ClobV2OrderStruct,
   type PolymarketCategory,
+  type WhaleActivityProfile,
   type WhaleAuditReport,
   type WhaleTradeSample
 } from "@nullclear/shared";
@@ -63,31 +64,43 @@ function getKv(env?: Env["Bindings"]): KVNamespace | undefined {
  */
 async function polyFetchJson<T>(
   url: string,
-  timeoutMs = 5500
+  timeoutMs = 5500,
+  retries = 1
 ): Promise<{ ok: boolean; status: number; data: T | null; rateLimitWarning: string | null }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "NullClear-Polymarket-Guard/2.0"
-      },
-      signal: controller.signal
-    });
-    const rateLimitWarning =
-      res.headers.get("Poly-RateLimit-Warning") || res.headers.get("poly-ratelimit-warning");
-    if (!res.ok) {
-      return { ok: false, status: res.status, data: null, rateLimitWarning };
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "NullClear-Polymarket-Guard/2.0"
+        },
+        signal: controller.signal
+      });
+      const rateLimitWarning =
+        res.headers.get("Poly-RateLimit-Warning") || res.headers.get("poly-ratelimit-warning");
+      if (!res.ok) {
+        if (attempt < retries && (res.status === 429 || res.status >= 500)) {
+          await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+          continue;
+        }
+        return { ok: false, status: res.status, data: null, rateLimitWarning };
+      }
+      const data = (await res.json()) as T;
+      return { ok: true, status: res.status, data, rateLimitWarning };
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        continue;
+      }
+      return { ok: false, status: 0, data: null, rateLimitWarning: null };
+    } finally {
+      clearTimeout(timer);
     }
-    const data = (await res.json()) as T;
-    return { ok: true, status: res.status, data, rateLimitWarning };
-  } catch {
-    return { ok: false, status: 0, data: null, rateLimitWarning: null };
-  } finally {
-    clearTimeout(timer);
   }
+  return { ok: false, status: 0, data: null, rateLimitWarning: null };
 }
 
 /**
@@ -377,14 +390,137 @@ export async function fetchWhaleTradesV2(
 }
 
 /**
+ * Pure parser for Polymarket Data API V2 `/positions` rows.
+ * Computes BOTH aggregate `reportedPnlUsd` AND matching `reportedVolumeUsd`
+ * (`max(total_cost_usdc, entry_cost_usdc, total_size * avg_price)`) so
+ * Copy-Tax drag scaling matches the exact portfolio volume that generated PnL.
+ */
+export function parsePositionsSummaryV2(rawList: any[]): {
+  reportedPnlUsd: number | null;
+  reportedVolumeUsd: number | null;
+  positionCount: number;
+  displayName?: string;
+} {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return { reportedPnlUsd: null, reportedVolumeUsd: null, positionCount: 0 };
+  }
+  let pnlSum = 0;
+  let hasAnyPnl = false;
+  let volSum = 0;
+  let hasAnyVol = false;
+  let discoveredName: string | undefined;
+
+  for (const p of rawList) {
+    if (!discoveredName && typeof p?.name === "string" && p.name.trim() && !p.name.startsWith("0x")) {
+      discoveredName = p.name.trim().slice(0, 48);
+    }
+    const cashPnl = Number(p?.total_pnl ?? p?.cash_pnl ?? p?.realized_pnl ?? NaN);
+    if (Number.isFinite(cashPnl)) {
+      pnlSum += cashPnl;
+      hasAnyPnl = true;
+    }
+    const totalCost = Number(p?.total_cost_usdc ?? 0);
+    const entryCost = Number(p?.entry_cost_usdc ?? 0);
+    const totalSize = Number(p?.total_size ?? p?.current_size ?? 0);
+    const avgPrice = Number(p?.avg_price ?? 0);
+    const sizeCost =
+      Number.isFinite(totalSize) && Number.isFinite(avgPrice) && totalSize > 0 && avgPrice > 0
+        ? totalSize * avgPrice
+        : 0;
+    const posVol = Math.max(
+      Number.isFinite(totalCost) ? totalCost : 0,
+      Number.isFinite(entryCost) ? entryCost : 0,
+      sizeCost
+    );
+    if (posVol > 0) {
+      volSum += posVol;
+      hasAnyVol = true;
+    }
+  }
+
+  return {
+    reportedPnlUsd: hasAnyPnl ? Number(pnlSum.toFixed(2)) : null,
+    reportedVolumeUsd: hasAnyVol ? Number(volSum.toFixed(2)) : null,
+    positionCount: rawList.length,
+    displayName: discoveredName
+  };
+}
+
+/**
+ * Pure parser for Polymarket Data API V2 `/leaderboard?user=<addr>` profile payloads.
+ * Returns official period-matched `reportedPnlUsd`, `reportedVolumeUsd`, and `displayName`.
+ */
+export function parseLeaderboardProfileV2(raw: any): {
+  reportedPnlUsd: number | null;
+  reportedVolumeUsd: number | null;
+  displayName?: string;
+} {
+  const row = Array.isArray(raw?.data)
+    ? raw.data[0]
+    : raw?.data && typeof raw.data === "object"
+      ? raw.data
+      : Array.isArray(raw)
+        ? raw[0]
+        : raw && typeof raw === "object"
+          ? raw
+          : null;
+  if (!row || typeof row !== "object") {
+    return { reportedPnlUsd: null, reportedVolumeUsd: null };
+  }
+  const pnl = Number(row.pnl);
+  const vol = Number(row.volume ?? row.vol);
+  const rawName = String(row.user_name ?? row.name ?? "").trim();
+  const displayName =
+    rawName && !rawName.toLowerCase().startsWith("0x") ? rawName.slice(0, 48) : undefined;
+  return {
+    reportedPnlUsd: Number.isFinite(pnl) ? Number(pnl.toFixed(2)) : null,
+    reportedVolumeUsd: Number.isFinite(vol) && vol > 0 ? Number(vol.toFixed(2)) : null,
+    displayName
+  };
+}
+
+/**
+ * Fetch exact official Polymarket Data API V2 monthly (or all-time fallback) PnL & volume
+ * for a single wallet via `/v2/leaderboard?time_period=month&user=<addr>` (~250 bytes, ~40ms).
+ */
+export async function fetchWhaleLeaderboardProfileV2(address: string): Promise<{
+  reportedPnlUsd: number | null;
+  reportedVolumeUsd: number | null;
+  displayName?: string;
+  rateLimitWarning: string | null;
+}> {
+  const normalized = address.toLowerCase();
+  for (const period of ["month", "all"] as const) {
+    const url = `${POLYMARKET_ENDPOINTS.dataV2}/leaderboard?time_period=${period}&user=${encodeURIComponent(normalized)}`;
+    const resp = await polyFetchJson<any>(url, 4500);
+    if (resp.ok && resp.data) {
+      const parsed = parseLeaderboardProfileV2(resp.data);
+      if (parsed.reportedVolumeUsd !== null || parsed.reportedPnlUsd !== null) {
+        return {
+          ...parsed,
+          rateLimitWarning: resp.rateLimitWarning
+        };
+      }
+    }
+  }
+  return {
+    reportedPnlUsd: null,
+    reportedVolumeUsd: null,
+    rateLimitWarning: null
+  };
+}
+
+/**
  * Fetch wallet positions from Polymarket Data API V2 (`data-api.polymarket.com/v2/positions` — snake_case).
  */
 export async function fetchWhalePositionsV2(address: string): Promise<{
   reportedPnlUsd: number | null;
+  reportedVolumeUsd: number | null;
   positionCount: number;
+  displayName?: string;
   rateLimitWarning: string | null;
 }> {
-  const url = `${POLYMARKET_ENDPOINTS.dataV2}/positions?user=${encodeURIComponent(address.toLowerCase())}&limit=100`;
+  const url = `${POLYMARKET_ENDPOINTS.dataV2}/positions?user=${encodeURIComponent(address.toLowerCase())}&limit=50`;
   const resp = await polyFetchJson<any>(url, 5500);
 
   const rawList: any[] = Array.isArray(resp.data)
@@ -396,23 +532,130 @@ export async function fetchWhalePositionsV2(address: string): Promise<{
         : [];
 
   if (!resp.ok || rawList.length === 0) {
-    return { reportedPnlUsd: null, positionCount: 0, rateLimitWarning: resp.rateLimitWarning };
+    return {
+      reportedPnlUsd: null,
+      reportedVolumeUsd: null,
+      positionCount: 0,
+      rateLimitWarning: resp.rateLimitWarning
+    };
   }
 
-  let pnlSum = 0;
-  let hasAnyPnl = false;
-  for (const p of rawList) {
-    const cashPnl = Number(p.total_pnl ?? p.cash_pnl ?? p.realized_pnl ?? NaN);
-    if (Number.isFinite(cashPnl)) {
-      pnlSum += cashPnl;
-      hasAnyPnl = true;
-    }
-  }
+  const parsed = parsePositionsSummaryV2(rawList);
   return {
-    reportedPnlUsd: hasAnyPnl ? Number(pnlSum.toFixed(2)) : null,
-    positionCount: rawList.length,
+    ...parsed,
     rateLimitWarning: resp.rateLimitWarning
   };
+}
+
+/**
+ * Fetch on-chain activity profile (`/v2/activity?limit=100`) to classify smart-contract
+ * NegRisk CONVERSION/MERGE arbers, institutional TAKER_REBATE farmers, and live sports prop scalpers.
+ */
+export async function fetchWhaleActivityProfileV2(address: string): Promise<WhaleActivityProfile | null> {
+  const normalized = encodeURIComponent(address.toLowerCase());
+  const res = await polyFetchJson<any>(
+    `${POLYMARKET_ENDPOINTS.dataV2}/activity?user=${normalized}&limit=100`,
+    6500
+  );
+  const rows: any[] = Array.isArray(res?.data?.data)
+    ? res.data.data
+    : Array.isArray(res?.data)
+      ? res.data
+      : [];
+  if (!res.ok || rows.length === 0) return null;
+
+  const propRegex =
+    /(?:^|\b)(?:spread\s*:|o\/u\b|over\/under\b|1st half\b|2nd half\b|1st quarter\b|2nd quarter\b|set \d+|game \d+|map \d+|handicap\b)/i;
+
+  let conversionCount = 0;
+  let mergeCount = 0;
+  let splitCount = 0;
+  let takerRebateCount = 0;
+  let livePropTradeCount = 0;
+  let tradeCount = 0;
+
+  for (const r of rows) {
+    const t = String(r?.type || "").toUpperCase();
+    if (t === "CONVERSION") conversionCount += 1;
+    else if (t === "MERGE") mergeCount += 1;
+    else if (t === "SPLIT") splitCount += 1;
+    else if (t === "TAKER_REBATE") takerRebateCount += 1;
+    else if (t === "TRADE") {
+      tradeCount += 1;
+      if (propRegex.test(String(r?.title || ""))) {
+        livePropTradeCount += 1;
+      }
+    }
+  }
+
+  return {
+    totalEvents: rows.length,
+    conversionCount,
+    mergeCount,
+    splitCount,
+    takerRebateCount,
+    livePropTradeCount,
+    tradeCount
+  };
+}
+
+/**
+ * Fetch extended-period resolved win rate across BOTH `CLOSED` and `REDEEMABLE` positions
+ * (critical: unredeemed $0 losing positions remain in `REDEEMABLE`, so checking only `CLOSED`
+ * would falsely inflate win rates toward 100%).
+ */
+export async function fetchWhaleResolvedWinRateV2(address: string): Promise<{
+  resolvedWins: number;
+  resolvedLosses: number;
+  resolvedSpanDays: number | null;
+}> {
+  const normalized = encodeURIComponent(address.toLowerCase());
+  const closedRes = await polyFetchJson<any>(
+    `${POLYMARKET_ENDPOINTS.dataV2}/positions?user=${normalized}&status=CLOSED&limit=60`,
+    7500
+  );
+  const redeemRes = await polyFetchJson<any>(
+    `${POLYMARKET_ENDPOINTS.dataV2}/positions?user=${normalized}&status=REDEEMABLE&limit=60`,
+    7500
+  );
+
+  const toList = (res: any): any[] =>
+    Array.isArray(res?.data?.data)
+      ? res.data.data
+      : Array.isArray(res?.data)
+        ? res.data
+        : [];
+
+  const dedup = new Map<string, any>();
+  for (const p of [...toList(closedRes), ...toList(redeemRes)]) {
+    const key = String(p?.token_id || p?.asset_id || "");
+    if (key && !dedup.has(key)) {
+      dedup.set(key, p);
+    }
+  }
+
+  let resolvedWins = 0;
+  let resolvedLosses = 0;
+  let minTs = Infinity;
+  let maxTs = 0;
+
+  for (const p of dedup.values()) {
+    const pnl = Number(p?.total_pnl ?? p?.realized_pnl ?? 0);
+    if (pnl > 0.01) resolvedWins += 1;
+    else if (pnl < -0.01) resolvedLosses += 1;
+
+    const rawFirst = Number(p?.first_entry_at ?? p?.last_event_at ?? 0);
+    const rawLast = Number(p?.last_event_at ?? p?.first_entry_at ?? 0);
+    const firstSec = rawFirst > 1e12 ? rawFirst / 1000 : rawFirst;
+    const lastSec = rawLast > 1e12 ? rawLast / 1000 : rawLast;
+    if (firstSec > 1_600_000_000) minTs = Math.min(minTs, firstSec);
+    if (lastSec > 1_600_000_000) maxTs = Math.max(maxTs, lastSec);
+  }
+
+  const resolvedSpanDays =
+    Number.isFinite(minTs) && maxTs >= minTs ? Number(((maxTs - minTs) / 86400).toFixed(1)) : null;
+
+  return { resolvedWins, resolvedLosses, resolvedSpanDays };
 }
 
 /**
@@ -490,7 +733,11 @@ export async function auditPolymarketWhale(
 
   let trades: WhaleTradeSample[] = [];
   let reportedPnlUsd: number | null = options?.reportedPnlHintUsd ?? null;
-  const reportedVolumeUsd: number | null = options?.reportedVolumeHintUsd ?? null;
+  let reportedVolumeUsd: number | null = options?.reportedVolumeHintUsd ?? null;
+  let resolvedWins: number | null = null;
+  let resolvedLosses: number | null = null;
+  let resolvedSpanDays: number | null = null;
+  let activityProfile: WhaleActivityProfile | null = null;
   let rateLimitWarning: string | null = null;
   let displayName =
     options?.displayNameHint ||
@@ -499,14 +746,41 @@ export async function auditPolymarketWhale(
 
   if (!options?.skipLiveFetch) {
     const tradesPromise = fetchWhaleTradesV2(normalized, 50);
-    const posPromise =
-      reportedPnlUsd === null
-        ? fetchWhalePositionsV2(normalized)
-        : Promise.resolve({ reportedPnlUsd, positionCount: 0, rateLimitWarning: null });
-    const [tradesRes, posRes] = await Promise.all([tradesPromise, posPromise]);
+    const profilePromise =
+      reportedPnlUsd === null || reportedVolumeUsd === null
+        ? fetchWhaleLeaderboardProfileV2(normalized).then(async (lbRes) => {
+            if (lbRes.reportedPnlUsd !== null || lbRes.reportedVolumeUsd !== null) {
+              return lbRes;
+            }
+            return fetchWhalePositionsV2(normalized);
+          })
+        : Promise.resolve({
+            reportedPnlUsd,
+            reportedVolumeUsd,
+            displayName: undefined,
+            rateLimitWarning: null
+          });
+    // Wave 1: trades + leaderboard profile; Wave 2: activity archetype + resolved win rate (avoids 4-way CF burst 429s)
+    const [tradesRes, posRes] = await Promise.all([tradesPromise, profilePromise]);
+    const [actRes, wrRes] = await Promise.all([
+      fetchWhaleActivityProfileV2(normalized).catch(() => null),
+      fetchWhaleResolvedWinRateV2(normalized).catch(() => ({
+        resolvedWins: 0,
+        resolvedLosses: 0,
+        resolvedSpanDays: null
+      }))
+    ]);
     rateLimitWarning = tradesRes.rateLimitWarning || posRes.rateLimitWarning;
+    activityProfile = actRes;
+    if (wrRes.resolvedWins + wrRes.resolvedLosses > 0) {
+      resolvedWins = wrRes.resolvedWins;
+      resolvedLosses = wrRes.resolvedLosses;
+      resolvedSpanDays = wrRes.resolvedSpanDays;
+    }
 
-    if (tradesRes.displayName && displayName.includes("...")) {
+    if (posRes.displayName && displayName.includes("...")) {
+      displayName = posRes.displayName;
+    } else if (tradesRes.displayName && displayName.includes("...")) {
       displayName = tradesRes.displayName;
     }
 
@@ -514,6 +788,9 @@ export async function auditPolymarketWhale(
       trades = tradesRes.trades;
       if (reportedPnlUsd === null) {
         reportedPnlUsd = posRes.reportedPnlUsd;
+      }
+      if (reportedVolumeUsd === null) {
+        reportedVolumeUsd = posRes.reportedVolumeUsd;
       }
 
       if (!options?.skipBookEnrich) {
@@ -549,6 +826,10 @@ export async function auditPolymarketWhale(
     trades,
     reportedPnlUsd,
     reportedVolumeUsd,
+    resolvedWins,
+    resolvedLosses,
+    resolvedSpanDays,
+    activityProfile,
     rateLimitWarning
   });
 
@@ -740,6 +1021,57 @@ export async function seedLeaderboardWhales(
     rateLimitWarnings,
     sampleResults
   };
+}
+
+/**
+ * 15-Minute Scheduled Cron Rotating Whale Discovery:
+ * Continuously sweeps Polymarket's live Month + Week Top-60 leaderboards in small subrequest-safe
+ * batches (3 whales / 15 min = ~288 whale audits/refreshes per day) using a KV offset cursor,
+ * keeping NullClear's leaderboard fresh and automatically discovering newly rising Grade-A (>= 90)
+ * directional whales 24/7.
+ */
+export async function runPolymarketWhaleDiscoveryCron(
+  env?: Env["Bindings"]
+): Promise<{
+  offset: number;
+  nextOffset: number;
+  auditedInBatch: number;
+  totalUniqueWallets: number;
+}> {
+  const kv = env?.NULLCLEAR_CACHE || env?.KV;
+  const cursorKey = "poly:discovery:leaderboard_offset";
+  let offset = 0;
+  if (kv) {
+    try {
+      const saved = await kv.get(cursorKey);
+      const parsed = Number(saved || 0);
+      if (Number.isFinite(parsed) && parsed >= 0) offset = Math.floor(parsed);
+    } catch {}
+  }
+
+  try {
+    const res = await seedLeaderboardWhales(env, {
+      offset,
+      batchSize: 3,
+      limitPerPeriod: 60,
+      forceRefresh: true,
+      skipWatchUpsert: true
+    });
+    const nextOffset = res.nextOffset ?? 0;
+    if (kv) {
+      try {
+        await kv.put(cursorKey, String(nextOffset), { expirationTtl: 86_400 * 7 });
+      } catch {}
+    }
+    return {
+      offset,
+      nextOffset,
+      auditedInBatch: res.auditedInBatch,
+      totalUniqueWallets: res.totalUniqueWallets
+    };
+  } catch {
+    return { offset, nextOffset: offset, auditedInBatch: 0, totalUniqueWallets: 0 };
+  }
 }
 
 /**

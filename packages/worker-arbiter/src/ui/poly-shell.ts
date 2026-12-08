@@ -1,7 +1,15 @@
 import type { CopyabilityGrade } from "@nullclear/shared";
 import { escapeHtml } from "./dev-shell.js";
 
-export type PolyNavTab = "home" | "calculator" | "leaderboard" | "live" | "whale" | "terminal";
+export type PolyNavTab =
+  | "home"
+  | "calculator"
+  | "leaderboard"
+  | "live"
+  | "whale"
+  | "terminal"
+  | "pricing"
+  | "partners";
 
 export const POLY_FONTS_HEAD = `
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -269,6 +277,8 @@ export function renderPolyHeader(active: PolyNavTab): string {
         <a href="/calculator" class="${active === "calculator" ? "active" : ""}">Copy-Tax Calculator</a>
         <a href="/leaderboard" class="${active === "leaderboard" ? "active" : ""}">Whale Leaderboard</a>
         <a href="/terminal" class="${active === "terminal" ? "active" : ""}">Guarded Terminal</a>
+        <a href="/pricing" class="${active === "pricing" ? "active" : ""}">USDC Passes</a>
+        <a href="/partners" class="${active === "partners" ? "active" : ""}">Partners (50%)</a>
         <a href="https://nullclear.dev">Protocol Engine &#8599;</a>
       </nav>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -303,6 +313,8 @@ export function renderPolyFooter(): string {
             <li><a href="/calculator">2026 Fee &amp; Copy-Tax Calculator</a></li>
             <li><a href="/leaderboard">Copyable Whale Leaderboard</a></li>
             <li><a href="/terminal">Guarded Paper &amp; Live Terminal</a></li>
+            <li><a href="/pricing">Non-Custodial USDC Passes</a></li>
+            <li><a href="/partners">Partner Program (50% USDC)</a></li>
           </ul>
         </div>
         <div>
@@ -319,17 +331,31 @@ export function renderPolyFooter(): string {
           <ul class="footer-links">
             <li><a href="/safepay">NullClear SafePay Escrow</a></li>
             <li><a href="/deal/demo-ai-audit-101">SafePay Interactive Demo</a></li>
+            <li><a href="/about">About, Operator &amp; Security</a></li>
             <li><a href="/sitemap.xml">Sitemap</a></li>
             <li><a href="https://github.com/Nullclear-Protocol/nullclear" target="_blank" rel="noopener">GitHub &#8599;</a></li>
           </ul>
         </div>
       </div>
       <div style="border-top:1px solid var(--border);padding-top:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--dim);">
-        <span>NullClear Organization &middot; Zero Custody (Never Stores Private Keys) &middot; Polygon CLOB V2 (pUSD)</span>
+        <span>Operated by Mithqal Alfayez (<a href="/about" style="color:var(--muted);text-decoration:underline;">About &amp; Security</a>) &middot; Zero Custody (Never Stores Private Keys) &middot; Polygon CLOB V2</span>
         <span class="mono">nullclear.com &middot; nullclear.dev</span>
       </div>
     </div>
-  </footer>`;
+  </footer>
+  <script>
+    (function(){
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var ref = params.get('ref');
+        if (ref && /^[a-zA-Z0-9_-]{2,40}$/.test(ref.trim())) {
+          if (!localStorage.getItem('nc_poly_ref')) {
+            localStorage.setItem('nc_poly_ref', ref.trim().toLowerCase());
+          }
+        }
+      } catch(e) {}
+    })();
+  </script>`;
 }
 
 export { escapeHtml };

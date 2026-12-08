@@ -29,36 +29,222 @@ export const POLYMARKET_SIGNATURE_TYPES = {
 } as const;
 
 export type PolymarketCategory =
+  | "crypto_short"
   | "crypto"
+  | "elections"
+  | "sports"
+  | "finance"
+  | "tech"
+  | "combos"
+  | "politics"
   | "economics"
   | "culture"
   | "weather"
-  | "finance"
-  | "politics"
   | "mentions"
-  | "tech"
-  | "sports"
   | "geopolitics"
   | "other";
 
 /**
- * Configurable 2026 Polymarket category taker fee rates.
+ * Nov 20, 2026 Polymarket International category taker fee rates.
  * Formula: takerFeeUsd = shares * feeRate * price * (1 - price)
+ * - 0.05 (up to $1.25 / 100 shares @ $0.50 = 2.5% of spend): Sports, BTC/ETH 5m/15m Short Crypto, Elections, Finance, Tech, Combos, Other / General
+ * - 0.01 (up to $0.25 / 100 shares @ $0.50 = 0.5% of spend): Non-election Politics, Standard Crypto, Economics, Culture, Weather, Mentions
+ * - 0.00 ($0.00 fee): Geopolitics
  * Always override with live API fee metadata when present.
  */
 export const POLYMARKET_2026_FEE_RATES: Readonly<Record<PolymarketCategory, number>> = {
-  crypto: 0.072,
-  economics: 0.05,
-  culture: 0.05,
-  weather: 0.05,
+  crypto_short: 0.05,
+  sports: 0.05,
+  elections: 0.05,
+  finance: 0.05,
+  tech: 0.05,
+  combos: 0.05,
+  politics: 0.01,
+  crypto: 0.01,
+  economics: 0.01,
+  culture: 0.01,
+  weather: 0.01,
+  mentions: 0.01,
   other: 0.05,
-  finance: 0.04,
-  politics: 0.04,
-  mentions: 0.04,
-  tech: 0.04,
-  sports: 0.03,
   geopolitics: 0.0
 };
+
+/** Official USDC contract addresses accepted for Non-Custodial NullClear Poly Passes */
+export const POLYMARKET_USDC_CONTRACTS = {
+  polygon: [
+    "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359", // Native Polygon USDC
+    "0x2791bca1f2de4661ed88a30c99a7a9449aa84174" // Bridged Polygon USDC.e
+  ],
+  base: [
+    "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" // Native Base USDC
+  ]
+} as const;
+
+export type PolyPassTier = "starter" | "pro";
+export type PolyPassBillingCycle = "30d" | "90d";
+export type PolyPaymentChain = "polygon" | "base";
+
+export interface PolyPassPlanSpec {
+  id: `${PolyPassTier}_${PolyPassBillingCycle}`;
+  tier: PolyPassTier;
+  billingCycle: PolyPassBillingCycle;
+  durationDays: number;
+  priceUsdc: number;
+  partnerCommissionUsdc: number; // 50% lifetime rev-share for approved partners
+  name: string;
+  tagline: string;
+  savingsNote?: string;
+}
+
+/**
+ * Partner-safe pricing tiers (zero Stripe, Polygon USDC default + Base USDC).
+ * Positioned strictly as Copy-Tax Forensics & Non-Custodial Guarded Execution —
+ * complementary to whale-alert apps & Discord channels (never competing with them).
+ */
+export const POLY_PASS_PLANS: Readonly<Record<PolyPassPlanSpec["id"], PolyPassPlanSpec>> = {
+  starter_30d: {
+    id: "starter_30d",
+    tier: "starter",
+    billingCycle: "30d",
+    durationDays: 30,
+    priceUsdc: 39,
+    partnerCommissionUsdc: 19.5,
+    name: "Starter — Policy Guard & Forensics",
+    tagline: "Unlimited C-Score audits, 3-Mode EIP-712 guardrails, Dodged Bullets ledger, Paper Terminal & BYO JSON/Discord webhook bridge."
+  },
+  starter_90d: {
+    id: "starter_90d",
+    tier: "starter",
+    billingCycle: "90d",
+    durationDays: 90,
+    priceUsdc: 99,
+    partnerCommissionUsdc: 49.5,
+    name: "Starter — 90-Day Pass",
+    tagline: "3 full months of Policy Guard & Forensics with zero monthly renewal friction.",
+    savingsNote: "Save 15% vs 30-day"
+  },
+  pro_30d: {
+    id: "pro_30d",
+    tier: "pro",
+    billingCycle: "30d",
+    durationDays: 30,
+    priceUsdc: 99,
+    partnerCommissionUsdc: 49.5,
+    name: "Pro — Guarded Execution & Auto-Copy Beta",
+    tagline: "Everything in Starter + Non-Custodial Live CLOB V2 Execution, User-Approved Multi-Wallet Risk Profiles & Priority Guarded Auto-Copy Beta."
+  },
+  pro_90d: {
+    id: "pro_90d",
+    tier: "pro",
+    billingCycle: "90d",
+    durationDays: 90,
+    priceUsdc: 249,
+    partnerCommissionUsdc: 124.5,
+    name: "Pro — 90-Day Pass",
+    tagline: "3 full months of Guarded Execution & Priority Auto-Copy Beta with one Polygon/Base USDC transfer.",
+    savingsNote: "Save 16% vs 30-day"
+  }
+};
+
+export type PolyRiskModeId = "strict" | "balanced" | "degen";
+
+export interface PolyRiskModePreset {
+  id: PolyRiskModeId;
+  label: string;
+  description: string;
+  warning?: string;
+  maxSlippageCents: number;
+  maxFeeDragPct: number;
+  makerOnlyMode: boolean;
+  blockedCategories: PolymarketCategory[];
+}
+
+export const POLY_RISK_MODES: Readonly<Record<PolyRiskModeId, PolyRiskModePreset>> = {
+  strict: {
+    id: "strict",
+    label: "Strict Guard",
+    description: "Max 1.0¢ slippage, max 1.5% total Copy-Tax drag, blocks 5m/15m short-interval crypto & combos.",
+    maxSlippageCents: 1.0,
+    maxFeeDragPct: 1.5,
+    makerOnlyMode: false,
+    blockedCategories: ["crypto_short", "combos"]
+  },
+  balanced: {
+    id: "balanced",
+    label: "Balanced Guard",
+    description: "Max 2.0¢ slippage, max 3.0% Copy-Tax drag, blocks 5m/15m crypto scalping traps.",
+    maxSlippageCents: 2.0,
+    maxFeeDragPct: 3.0,
+    makerOnlyMode: false,
+    blockedCategories: ["crypto_short"]
+  },
+  degen: {
+    id: "degen",
+    label: "Degen Override",
+    description: "Wide 8.0¢ slippage and 12.0% fee-drag ceiling across all categories. User accepts full taker bleed.",
+    warning: "WARNING: Degen Mode disables Copy-Tax protection. You may lose 2.5%–8%+ per fill to fees and slippage.",
+    maxSlippageCents: 8.0,
+    maxFeeDragPct: 12.0,
+    makerOnlyMode: false,
+    blockedCategories: []
+  }
+};
+
+/**
+ * Polymarket International Compliance Geoblocking Matrix (Nov 2026).
+ * Enforced strictly on Live Execution endpoints (`mode === "live"`).
+ * Read-only analytics (/leaderboard, /whale, /calculator) remain accessible for research.
+ */
+export const POLYMARKET_BLOCKED_COUNTRIES = new Set<string>([
+  "CU", "IR", "KP", "SY", // OFAC full block
+  "US", "UM", // United States (separate CFTC US venue)
+  "GB", "FR", "DE", "IT", "BE", "PL", "SK", "BY", "RU", // Restricted Europe & UK
+  "AU", "NZ", "SG", "TW", "TH", // Restricted APAC
+  "AR", "BR", "NI", "VE", // Restricted Americas
+  "IQ", "LB", "LY", "YE", "BI", "CF", "CD", "ET", "MM", "SO", "SS", "SD", "ZW" // Restricted MEA
+]);
+
+export const POLYMARKET_RESTRICTED_SUBREGIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  CA: new Set(["ON", "QC", "BC", "AB"]),
+  UA: new Set(["43", "14", "09", "CRIMEA", "DONETSK", "LUHANSK"])
+};
+
+export interface PolymarketGeoCheckResult {
+  allowed: boolean;
+  country: string;
+  region: string | null;
+  reason: string | null;
+}
+
+export function checkPolymarketGeoCompliance(
+  countryCode?: string | null,
+  regionCode?: string | null
+): PolymarketGeoCheckResult {
+  const country = String(countryCode || "").trim().toUpperCase();
+  const region = regionCode ? String(regionCode).trim().toUpperCase() : null;
+
+  if (!country || country === "XX" || country === "T1") {
+    return { allowed: true, country: country || "UNKNOWN", region, reason: null };
+  }
+  if (POLYMARKET_BLOCKED_COUNTRIES.has(country)) {
+    return {
+      allowed: false,
+      country,
+      region,
+      reason: `Live Polymarket International execution is restricted in jurisdiction ${country}. Read-only whale analytics, Copy-Tax Calculator, and Paper Mode remain available.`
+    };
+  }
+  const restrictedRegions = POLYMARKET_RESTRICTED_SUBREGIONS[country];
+  if (restrictedRegions && region && restrictedRegions.has(region)) {
+    return {
+      allowed: false,
+      country,
+      region,
+      reason: `Live Polymarket International execution is restricted in ${country}-${region}. Read-only analytics and Paper Mode remain available.`
+    };
+  }
+  return { allowed: true, country, region, reason: null };
+}
 
 /** Retail 30-day weighted volume threshold for taker rebates (USD) */
 export const POLYMARKET_RETAIL_REBATE_THRESHOLD_USD = 200_000;
@@ -70,19 +256,37 @@ export const ZERO_BYTES32 =
   "0x0000000000000000000000000000000000000000000000000000000000000000" as const;
 
 /**
- * Normalize free-form Gamma API category/tag strings into a canonical 2026 PolymarketCategory.
+ * Normalize free-form Gamma API category/tag strings into a canonical Nov 20, 2026 PolymarketCategory.
+ * Distinguishes 5%-rate categories (crypto_short, elections, sports, finance, tech, combos)
+ * from 1%-rate categories (politics, crypto, economics, culture, weather, mentions, other)
+ * and 0%-rate Geopolitics.
  */
 export function normalizePolymarketCategory(raw?: string | null): PolymarketCategory {
   if (!raw) return "other";
   const s = raw.trim().toLowerCase();
+  if (s === "crypto_short") return "crypto_short";
+  if (s === "elections") return "elections";
+  if (s === "combos") return "combos";
   if (
     s.includes("geopolit") ||
     s.includes("war") ||
     s.includes("foreign policy") ||
     s.includes("international") ||
-    s.includes("conflict")
+    s.includes("conflict") ||
+    s.includes("ceasefire") ||
+    s.includes("treaty") ||
+    s.includes("nato")
   ) {
     return "geopolitics";
+  }
+  if (s.includes("combo") || s.includes("parlay") || s.includes("multi-leg")) {
+    return "combos";
+  }
+  if (
+    /(^|\b)(5m|15m|5-min|15-min|5 min|15 min|up or down|hourly|1h)(\b|$)/i.test(s) ||
+    (s.includes("crypto") && (s.includes("short") || s.includes("scalp")))
+  ) {
+    return "crypto_short";
   }
   if (
     s.includes("crypto") ||
@@ -94,10 +298,7 @@ export function normalizePolymarketCategory(raw?: string | null): PolymarketCate
     s.includes("sol") ||
     s.includes("defi") ||
     s.includes("token") ||
-    s.includes("memecoin") ||
-    s.includes("up or down") ||
-    s.includes("5m") ||
-    s.includes("15m")
+    s.includes("memecoin")
   ) {
     return "crypto";
   }
@@ -114,8 +315,17 @@ export function normalizePolymarketCategory(raw?: string | null): PolymarketCate
     return "economics";
   }
   if (
-    s.includes("politic") ||
     s.includes("election") ||
+    s.includes("midterm") ||
+    s.includes("primary") ||
+    s.includes("presidential") ||
+    s.includes("governor race") ||
+    s.includes("senate race")
+  ) {
+    return "elections";
+  }
+  if (
+    s.includes("politic") ||
     s.includes("senate") ||
     s.includes("congress") ||
     s.includes("president") ||
@@ -658,13 +868,34 @@ export interface WhaleCategoryBreakdown {
   estimatedFeeDragUsd: number;
 }
 
+export type WhaleArchetype =
+  | "DIRECTIONAL_ALPHA"
+  | "NEGRISK_ARBER"
+  | "MARKET_MAKER"
+  | "SPORTS_PROP_SCALPER"
+  | "BOND_FARMER";
+
+export interface WhaleActivityProfile {
+  totalEvents: number;
+  conversionCount: number;
+  mergeCount: number;
+  splitCount?: number;
+  takerRebateCount?: number;
+  livePropTradeCount?: number;
+  tradeCount?: number;
+}
+
 export interface WhaleRedFlag {
   code:
     | "SHORT_TERM_CRYPTO_SPAM"
     | "PEAK_FEE_ZONE_CONCENTRATION"
     | "THIN_BOOK_FILLS"
     | "HFT_SCALPING_UNCOPYABLE"
-    | "NEGATIVE_COPIER_EV";
+    | "MARKET_MAKER_SYMMETRY"
+    | "NEGATIVE_COPIER_EV"
+    | "NEGRISK_CONVERSION_ARBER"
+    | "LIVE_SPORTS_PROP_FARMER"
+    | "BOND_FARMING_LOW_UPSIDE";
   severity: "HIGH" | "MEDIUM";
   title: string;
   detail: string;
@@ -675,6 +906,7 @@ export interface WhaleAuditReport {
   displayName?: string;
   auditedAt: number;
   tradeCount: number;
+  logicalOrderCount: number;
   totalVolumeUsd: number;
   naivePnlUsd: number;
   naiveRoiPct: number;
@@ -683,12 +915,28 @@ export interface WhaleAuditReport {
     slip10: WhaleSlippageScenario;
     slip20: WhaleSlippageScenario;
   };
+  /** Conservative passive-limit PnL estimate midpoint after adverse-selection & partial-fill haircut */
   makerSimulatedPnlUsd: number;
+  makerSimulatedPnlLowUsd: number;
+  makerSimulatedPnlHighUsd: number;
+  makerFillCaptureRatio: number;
+  makerCaveat: string;
   avgEntryPrice: number;
+  /** Average minutes between distinct consolidated order episodes (split child fills merged) */
   avgHoldMinutes: number;
   cryptoSharePct: number;
   geopoliticsSharePct: number;
   peakFeeZoneSharePct: number;
+  /** Extended-period resolved position win rate (CLOSED + REDEEMABLE) when available */
+  resolvedWinRatePct?: number | null;
+  resolvedSampleCount?: number;
+  resolvedSpanDays?: number | null;
+  /** Subtle score nudge (-6..+6) applied when >= 10 resolved positions exist */
+  winRateScoreNudge?: number;
+  /** Classified behavioral archetype so copiers only follow genuine DIRECTIONAL_ALPHA whales */
+  whaleArchetype?: WhaleArchetype;
+  arbActivityRatioPct?: number;
+  livePropSharePct?: number;
   copyabilityGrade: CopyabilityGrade;
   copyabilityScore: number; // 0..100
   gradeSummary: string;
@@ -704,6 +952,10 @@ export function simulateWhaleCopyability(params: {
   trades: WhaleTradeSample[];
   reportedPnlUsd?: number | null;
   reportedVolumeUsd?: number | null;
+  resolvedWins?: number | null;
+  resolvedLosses?: number | null;
+  resolvedSpanDays?: number | null;
+  activityProfile?: WhaleActivityProfile | null;
   rateLimitWarning?: string | null;
 }): WhaleAuditReport {
   const trades = params.trades || [];
@@ -727,7 +979,7 @@ export function simulateWhaleCopyability(params: {
       : tradePnlSum;
   const naiveRoiPct = totalVolumeUsd > 0 ? (naivePnlUsd / totalVolumeUsd) * 100 : 0;
 
-  // Category aggregation
+  // Category aggregation & normalized trade classification
   const catMap = new Map<
     PolymarketCategory,
     { count: number; volumeUsd: number; feeDragUsd: number }
@@ -737,8 +989,20 @@ export function simulateWhaleCopyability(params: {
   let shortTermCryptoCount = 0;
   let thinBookCount = 0;
 
+  const resolveTradeCategory = (t: WhaleTradeSample): PolymarketCategory => {
+    const lowerTitle = (t.marketTitle || "").toLowerCase();
+    if (
+      t.isShortTermCrypto ||
+      ((t.category === "crypto" || t.category === "crypto_short") &&
+        /(5m|15m|5-min|15-min|5 min|15 min|up or down|hourly|1h)/i.test(lowerTitle))
+    ) {
+      return "crypto_short";
+    }
+    return normalizePolymarketCategory(t.category);
+  };
+
   for (const t of trades) {
-    const cat = normalizePolymarketCategory(t.category);
+    const cat = resolveTradeCategory(t);
     const fee = calculatePolymarketTakerFee({
       shares: t.sizeShares,
       price: t.price,
@@ -755,38 +1019,84 @@ export function simulateWhaleCopyability(params: {
     if (t.price >= 0.35 && t.price <= 0.65) {
       peakFeeZoneVolume += t.notionalUsd;
     }
-    const lowerTitle = (t.marketTitle || "").toLowerCase();
-    const isShortCrypto =
-      Boolean(t.isShortTermCrypto) ||
-      (cat === "crypto" &&
-        /(5m|15m|5-min|15-min|5 min|15 min|up or down|hourly|1h)/i.test(lowerTitle));
-    if (isShortCrypto) {
+    if (cat === "crypto_short") {
       shortTermCryptoCount += 1;
     }
-    if (typeof t.bookDepthUsd === "number" && t.bookDepthUsd > 0 && t.bookDepthUsd < Math.max(2500, t.notionalUsd * 1.5)) {
+    if (
+      typeof t.bookDepthUsd === "number" &&
+      t.bookDepthUsd > 0 &&
+      t.bookDepthUsd < Math.max(2500, t.notionalUsd * 1.5)
+    ) {
       thinBookCount += 1;
     }
   }
 
   const avgEntryPrice = sampledVolumeUsd > 0 ? weightedPriceSum / sampledVolumeUsd : 0.5;
   const peakFeeZoneSharePct = sampledVolumeUsd > 0 ? (peakFeeZoneVolume / sampledVolumeUsd) * 100 : 0;
-  const cryptoVol = catMap.get("crypto")?.volumeUsd ?? 0;
+  const cryptoVol = (catMap.get("crypto")?.volumeUsd ?? 0) + (catMap.get("crypto_short")?.volumeUsd ?? 0);
+  const shortCryptoVol = catMap.get("crypto_short")?.volumeUsd ?? 0;
   const geoVol = catMap.get("geopolitics")?.volumeUsd ?? 0;
   const cryptoSharePct = sampledVolumeUsd > 0 ? (cryptoVol / sampledVolumeUsd) * 100 : 0;
+  const shortCryptoSharePct = sampledVolumeUsd > 0 ? (shortCryptoVol / sampledVolumeUsd) * 100 : 0;
   const geopoliticsSharePct = sampledVolumeUsd > 0 ? (geoVol / sampledVolumeUsd) * 100 : 0;
 
-  // Estimate average time spacing between trades (proxy for HFT scalping)
-  let avgHoldMinutes = 120;
-  if (trades.length >= 2) {
-    const sortedTs = trades
-      .map((t) => t.timestampMs)
-      .filter((ts) => Number.isFinite(ts) && ts > 0)
-      .sort((a, b) => a - b);
-    if (sortedTs.length >= 2) {
-      const spanMin = (sortedTs[sortedTs.length - 1] - sortedTs[0]) / 60_000;
-      avgHoldMinutes = Math.max(0.5, spanMin / (sortedTs.length - 1));
+  // Consolidate split child fills (same assetId + same side within 5 min) into logical order episodes
+  // so conviction whales slicing a large bet into multiple fills are NOT falsely flagged as HFT scalpers.
+  const sortedTrades = [...trades]
+    .filter((t) => Number.isFinite(t.timestampMs) && t.timestampMs > 0)
+    .sort((a, b) => a.timestampMs - b.timestampMs);
+
+  const CHILD_FILL_MERGE_MS = 5 * 60_000;
+  const episodes: Array<{ assetId: string; side: "BUY" | "SELL"; startMs: number; endMs: number }> = [];
+  for (const t of sortedTrades) {
+    const matching = [...episodes]
+      .reverse()
+      .find(
+        (ep) =>
+          ep.assetId === t.assetId &&
+          ep.side === t.side &&
+          t.timestampMs - ep.endMs <= CHILD_FILL_MERGE_MS
+      );
+    if (matching) {
+      matching.endMs = Math.max(matching.endMs, t.timestampMs);
+    } else {
+      episodes.push({
+        assetId: t.assetId,
+        side: t.side,
+        startMs: t.timestampMs,
+        endMs: t.timestampMs
+      });
     }
   }
+
+  const logicalOrderCount = episodes.length || trades.length;
+
+  // Measure average spacing between distinct consolidated order episodes
+  let avgHoldMinutes = 120;
+  if (episodes.length >= 2) {
+    const spanMin = (episodes[episodes.length - 1].startMs - episodes[0].startMs) / 60_000;
+    avgHoldMinutes = Math.max(0.5, spanMin / (episodes.length - 1));
+  }
+
+  // Detect dual-sided rapid flipping (market-making / spread-farming symmetry within 15 min)
+  const MM_FLIP_WINDOW_MS = 15 * 60_000;
+  const assetSides = new Map<string, { buys: number[]; sells: number[] }>();
+  for (const ep of episodes) {
+    const entry = assetSides.get(ep.assetId) ?? { buys: [], sells: [] };
+    if (ep.side === "BUY") entry.buys.push(ep.startMs);
+    else entry.sells.push(ep.startMs);
+    assetSides.set(ep.assetId, entry);
+  }
+  let rapidTwoSidedAssets = 0;
+  for (const sides of assetSides.values()) {
+    if (sides.buys.length > 0 && sides.sells.length > 0) {
+      const hasRapidFlip = sides.buys.some((b) =>
+        sides.sells.some((s) => Math.abs(b - s) <= MM_FLIP_WINDOW_MS)
+      );
+      if (hasRapidFlip) rapidTwoSidedAssets += 1;
+    }
+  }
+  const rapidTwoSidedRatio = assetSides.size > 0 ? rapidTwoSidedAssets / assetSides.size : 0;
 
   const runScenario = (slippageCents: number): WhaleSlippageScenario => {
     const slipDollars = slippageCents / 100;
@@ -794,6 +1104,7 @@ export function simulateWhaleCopyability(params: {
     let totalSlippageCostUsd = 0;
 
     for (const t of trades) {
+      const cat = resolveTradeCategory(t);
       const adversePrice =
         t.side === "BUY"
           ? Math.min(0.99, t.price + slipDollars)
@@ -801,7 +1112,7 @@ export function simulateWhaleCopyability(params: {
       const fee = calculatePolymarketTakerFee({
         shares: t.sizeShares,
         price: adversePrice,
-        category: t.category,
+        category: cat,
         postOnly: false
       });
       totalTakerFeesUsd += fee.netFeeUsd;
@@ -829,26 +1140,24 @@ export function simulateWhaleCopyability(params: {
   const slip05 = runScenario(0.5);
   const slip10 = runScenario(1.0);
   const slip20 = runScenario(2.0);
-  // Maker-only guarded limit orders eliminate Polymarket taker fee and adverse market-order slippage
-  const makerSimulatedPnlUsd = Number((naivePnlUsd * 0.92).toFixed(2));
 
   // Red flags
   const redFlags: WhaleRedFlag[] = [];
   const shortCryptoRatio = trades.length > 0 ? shortTermCryptoCount / trades.length : 0;
-  if (shortCryptoRatio >= 0.25 || cryptoSharePct >= 50) {
+  if (shortCryptoRatio >= 0.25 || shortCryptoSharePct >= 40) {
     redFlags.push({
       code: "SHORT_TERM_CRYPTO_SPAM",
       severity: "HIGH",
-      title: "High-Fee Crypto / Short-Term Taker Concentration",
-      detail: `${cryptoSharePct.toFixed(1)}% of volume is in Crypto (7.2% 2026 feeRate) with ${shortTermCryptoCount} short-interval fills. Taker copying gets destroyed by fee drag.`
+      title: "High-Fee 5m/15m Short-Term Crypto Concentration",
+      detail: `${shortCryptoSharePct.toFixed(1)}% of volume is in short-interval crypto (Nov 2026 5.0% feeRate, up to 2.5% of spend at 50¢) with ${shortTermCryptoCount} fills. Retail taker copying gets destroyed by fee + latency drag.`
     });
   }
-  if (peakFeeZoneSharePct >= 55 && cryptoSharePct + (100 - geopoliticsSharePct) * 0.5 > 35) {
+  if (peakFeeZoneSharePct >= 55 && shortCryptoSharePct + (100 - geopoliticsSharePct) * 0.5 > 35) {
     redFlags.push({
       code: "PEAK_FEE_ZONE_CONCENTRATION",
       severity: "MEDIUM",
       title: "Peak-Fee Probability Zone (35¢–65¢)",
-      detail: `${peakFeeZoneSharePct.toFixed(1)}% of volume enters near $0.50 where p*(1-p) maximizes Polymarket's 2026 taker fee curve.`
+      detail: `${peakFeeZoneSharePct.toFixed(1)}% of volume enters near $0.50 where p*(1-p) maximizes Polymarket's Nov 2026 taker fee curve.`
     });
   }
   if (trades.length > 0 && thinBookCount / trades.length >= 0.25) {
@@ -859,12 +1168,20 @@ export function simulateWhaleCopyability(params: {
       detail: `${thinBookCount} of ${trades.length} sampled fills occurred on shallow CLOB books where copiers suffer 1.5¢–3.0¢ immediate slippage.`
     });
   }
-  if (trades.length >= 8 && avgHoldMinutes < 6) {
+  if (logicalOrderCount >= 6 && avgHoldMinutes < 15) {
     redFlags.push({
       code: "HFT_SCALPING_UNCOPYABLE",
       severity: "HIGH",
-      title: "High-Frequency Scalping Pattern",
-      detail: `Average spacing of ${avgHoldMinutes.toFixed(1)} min between fills indicates latency-sensitive scalping that cannot be profitably copied by retail bots.`
+      title: "High-Frequency Scalping Pattern (<15m Episodes)",
+      detail: `Average spacing of ${avgHoldMinutes.toFixed(1)} min across ${logicalOrderCount} consolidated order episodes indicates latency-sensitive scalping that retail copiers cannot mirror profitably.`
+    });
+  }
+  if (logicalOrderCount >= 4 && rapidTwoSidedRatio >= 0.2) {
+    redFlags.push({
+      code: "MARKET_MAKER_SYMMETRY",
+      severity: "HIGH",
+      title: "Two-Sided Market-Making / Spread Farming Detected",
+      detail: `Wallet bought and sold the same contract within 15 minutes on ${rapidTwoSidedAssets} of ${assetSides.size} markets. Market makers pay $0 fees and earn rebates — retail copiers become exit liquidity.`
     });
   }
   if (slip10.simulatedCopierPnlUsd <= 0) {
@@ -872,11 +1189,97 @@ export function simulateWhaleCopyability(params: {
       code: "NEGATIVE_COPIER_EV",
       severity: "HIGH",
       title: "Negative Expected Value After 1.0¢ Copy-Tax",
-      detail: `Reported PnL ($${naivePnlUsd.toLocaleString()}) flips to $${slip10.simulatedCopierPnlUsd.toLocaleString()} after 2026 taker fees ($${slip10.totalTakerFeesUsd}) + 1.0¢ fill delay ($${slip10.totalSlippageCostUsd}).`
+      detail: `Reported PnL ($${naivePnlUsd.toLocaleString()}) flips to $${slip10.simulatedCopierPnlUsd.toLocaleString()} after Nov 2026 taker fees ($${slip10.totalTakerFeesUsd}) + 1.0¢ fill delay ($${slip10.totalSlippageCostUsd}).`
     });
   }
 
-  // Deterministic Copyability Score (0..100)
+  // Behavioral archetype & smart-contract arber detection (prevents copying NegRisk CONVERSION/MERGE bots!)
+  const act = params.activityProfile;
+  const totalActEvents = Math.max(0, Number(act?.totalEvents || 0));
+  const convCount = Math.max(0, Number(act?.conversionCount || 0));
+  const mergeCount = Math.max(0, Number(act?.mergeCount || 0));
+  const splitCount = Math.max(0, Number(act?.splitCount || 0));
+  const arbEvents = convCount + mergeCount + splitCount;
+  const arbActivityRatioPct =
+    totalActEvents > 0 ? Number(((arbEvents / totalActEvents) * 100).toFixed(1)) : 0;
+
+  const isNegRiskArber =
+    totalActEvents >= 10 && (convCount >= 3 || arbActivityRatioPct >= 15);
+  if (isNegRiskArber) {
+    redFlags.push({
+      code: "NEGRISK_CONVERSION_ARBER",
+      severity: "HIGH",
+      title: "Smart-Contract NegRisk Conversion / Merge Arbitrageur",
+      detail: `${convCount} CONVERSION + ${mergeCount} MERGE calls across last ${totalActEvents} on-chain events (${arbActivityRatioPct}%). Wallet exits multi-outcome baskets on-chain in seconds — copiers taking single legs get stranded with directional exposure.`
+    });
+  }
+
+  const livePropRegex =
+    /(?:^|\b)(?:spread\s*:|o\/u\b|over\/under\b|1st half\b|2nd half\b|1st quarter\b|2nd quarter\b|set \d+|game \d+|map \d+|handicap\b)/i;
+  const tradeLiveProps = trades.filter((t) => livePropRegex.test(t.marketTitle || "")).length;
+  const actLiveProps = Math.max(0, Number(act?.livePropTradeCount || 0));
+  const actTradeDenom = Math.max(0, Number(act?.tradeCount || 0));
+  const livePropSharePct =
+    actTradeDenom >= 10
+      ? Number(((actLiveProps / actTradeDenom) * 100).toFixed(1))
+      : trades.length > 0
+        ? Number(((tradeLiveProps / trades.length) * 100).toFixed(1))
+        : 0;
+  const hasRebateEdge = Number(act?.takerRebateCount || 0) > 0;
+  const isSportsPropFarmer = livePropSharePct >= 35 || (livePropSharePct >= 20 && hasRebateEdge);
+  if (isSportsPropFarmer) {
+    redFlags.push({
+      code: "LIVE_SPORTS_PROP_FARMER",
+      severity: "MEDIUM",
+      title: "Live Sports Props / Institutional Rebate Farming",
+      detail: `${livePropSharePct.toFixed(0)}% of trades are live in-game spreads, O/U totals, or esports map props${hasRebateEdge ? " backed by institutional TAKER_REBATE payouts" : ""}. Retail copiers pay 2.5% peak-zone fees without rebates.`
+    });
+  }
+
+  const highProbTrades = trades.filter((t) => t.price >= 0.92).length;
+  const isBondFarmer = trades.length >= 8 && highProbTrades / trades.length >= 0.7;
+  if (isBondFarmer) {
+    redFlags.push({
+      code: "BOND_FARMING_LOW_UPSIDE",
+      severity: "MEDIUM",
+      title: "92¢+ Bond Farming (Low Copyable Upside)",
+      detail: `${Math.round((highProbTrades / trades.length) * 100)}% of sampled entries are at 92¢+ where 1¢ copy slippage wipes out most of the remaining upside.`
+    });
+  }
+
+  const whaleArchetype: WhaleArchetype = isNegRiskArber
+    ? "NEGRISK_ARBER"
+    : logicalOrderCount >= 4 && rapidTwoSidedRatio >= 0.2
+      ? "MARKET_MAKER"
+      : isSportsPropFarmer
+        ? "SPORTS_PROP_SCALPER"
+        : isBondFarmer
+          ? "BOND_FARMER"
+          : "DIRECTIONAL_ALPHA";
+
+  // Honest Passive Limit Model (explicitly accounts for partial fills & adverse selection — never naive * 0.92)
+  const isFastOrToxic =
+    isNegRiskArber ||
+    shortCryptoRatio >= 0.25 ||
+    (logicalOrderCount >= 6 && avgHoldMinutes < 15) ||
+    (logicalOrderCount >= 4 && rapidTwoSidedRatio >= 0.2);
+  const lowCapture = isFastOrToxic ? 0.2 : 0.45;
+  const highCapture = isFastOrToxic ? 0.45 : 0.72;
+  const midCapture = Number(((lowCapture + highCapture) / 2).toFixed(2));
+  const makerSimulatedPnlLowUsd = Number(
+    (naivePnlUsd >= 0 ? naivePnlUsd * lowCapture : naivePnlUsd * 1.05).toFixed(2)
+  );
+  const makerSimulatedPnlHighUsd = Number(
+    (naivePnlUsd >= 0 ? naivePnlUsd * highCapture : naivePnlUsd * 0.95).toFixed(2)
+  );
+  const makerSimulatedPnlUsd = Number(
+    (naivePnlUsd >= 0 ? naivePnlUsd * midCapture : naivePnlUsd).toFixed(2)
+  );
+  const makerCaveat = isFastOrToxic
+    ? "Passive postOnly limits pay $0 fee, but fast/two-sided wallets cause heavy adverse selection (winning trades run away unfilled; retracing losers fill). Estimated 20%–45% realistic capture."
+    : "Passive postOnly limits pay $0 fee, but suffer partial fills & adverse selection when sharp whales move the book. Range models 45%–72% fill capture rather than 100% mirror.";
+
+  // Deterministic Copyability Score (C-Score 0..100)
   let score = 50;
   if (slip10.simulatedCopierPnlUsd > 0) {
     score += Math.min(30, Math.max(5, slip10.roiPct * 2.2));
@@ -888,12 +1291,53 @@ export function simulateWhaleCopyability(params: {
   if (slip10.dragPctOfVolume < 1.5) score += 8;
   if (slip10.dragPctOfVolume > 4.0) score -= 18;
   for (const rf of redFlags) {
-    score -= rf.severity === "HIGH" ? 16 : 8;
+    if (rf.code === "NEGRISK_CONVERSION_ARBER") {
+      score -= 30;
+    } else if (rf.code === "LIVE_SPORTS_PROP_FARMER") {
+      score -= 12;
+    } else {
+      score -= rf.severity === "HIGH" ? 16 : 8;
+    }
   }
-  const copyabilityScore = Math.max(0, Math.min(100, Math.round(score)));
+
+  // Subtle extended-period win-rate nudge (-6..+6 pts max) when >= 10 resolved positions exist.
+  // Centered at 55% win rate so high-consistency long-horizon whales get a gentle boost without dominating C-Score.
+  const resolvedWins = Math.max(0, Number(params.resolvedWins ?? 0) || 0);
+  const resolvedLosses = Math.max(0, Number(params.resolvedLosses ?? 0) || 0);
+  const resolvedSampleCount = resolvedWins + resolvedLosses;
+  const resolvedWinRatePct =
+    resolvedSampleCount > 0 ? Number(((resolvedWins / resolvedSampleCount) * 100).toFixed(1)) : null;
+  const resolvedSpanDays =
+    typeof params.resolvedSpanDays === "number" &&
+    Number.isFinite(params.resolvedSpanDays) &&
+    params.resolvedSpanDays >= 0
+      ? Number(params.resolvedSpanDays.toFixed(1))
+      : null;
+
+  let winRateScoreNudge = 0;
+  if (resolvedSampleCount >= 10 && resolvedWinRatePct !== null) {
+    const winRateRatio = resolvedWins / resolvedSampleCount;
+    const sampleWeight = Math.min(1, resolvedSampleCount / 40);
+    const spanWeight =
+      resolvedSpanDays !== null && resolvedSpanDays > 0
+        ? Math.min(1, Math.max(0.5, resolvedSpanDays / 30))
+        : 0.75;
+    const rawDelta = ((winRateRatio - 0.55) / 0.25) * 6; // +6 at 80%+, 0 at 55%, -6 at 30%-
+    const clampedDelta = Math.max(-6, Math.min(6, rawDelta));
+    winRateScoreNudge = Math.round(clampedDelta * sampleWeight * spanWeight);
+    score += winRateScoreNudge;
+  }
+
+  let copyabilityScore = Math.max(0, Math.min(100, Math.round(score)));
+  // Hard cap smart-contract NegRisk arbers so they can NEVER be misgraded A/B on the leaderboard
+  if (isNegRiskArber) {
+    copyabilityScore = Math.min(copyabilityScore, 42);
+  }
 
   let copyabilityGrade: CopyabilityGrade;
-  if (copyabilityScore >= 80 && slip10.simulatedCopierPnlUsd > 0) {
+  if (isNegRiskArber) {
+    copyabilityGrade = copyabilityScore >= 30 ? "D" : "F";
+  } else if (copyabilityScore >= 80 && slip10.simulatedCopierPnlUsd > 0) {
     copyabilityGrade = "A";
   } else if (copyabilityScore >= 65 && slip10.simulatedCopierPnlUsd > 0) {
     copyabilityGrade = "B";
@@ -905,16 +1349,17 @@ export function simulateWhaleCopyability(params: {
     copyabilityGrade = "F";
   }
 
-  const gradeSummary =
-    copyabilityGrade === "A"
-      ? `Highly copyable edge. Net copier PnL remains strongly positive (+$${slip10.simulatedCopierPnlUsd.toLocaleString()}) even after 2026 taker fees and 1.0¢ slippage, with low fee drag (${slip10.dragPctOfVolume}%).`
+  const gradeSummary = isNegRiskArber
+    ? `Uncopyable smart-contract NegRisk arber (${convCount} conversions, ${mergeCount} merges). Wallet exits baskets on-chain in seconds — single-leg copiers inherit unhedged bag risk.`
+    : copyabilityGrade === "A"
+      ? `High C-Score copyable edge. Net copier PnL stays strongly positive (+$${slip10.simulatedCopierPnlUsd.toLocaleString()}) after Nov 2026 taker fees and 1.0¢ slippage (${slip10.dragPctOfVolume}% drag across ${logicalOrderCount} order episodes).`
       : copyabilityGrade === "B"
-        ? `Copyable with discipline. Positive net copier PnL (+$${slip10.simulatedCopierPnlUsd.toLocaleString()}) at 1.0¢ slippage; enable Maker-Only or strict 1.0¢ slippage lock to protect edge.`
+        ? `Copyable with discipline. Positive net copier PnL (+$${slip10.simulatedCopierPnlUsd.toLocaleString()}) at 1.0¢ slippage; use Strict/Balanced Guardrails to cap adverse fills.`
         : copyabilityGrade === "C"
-          ? `Marginal taker copyability. Fee + slippage drag (${slip10.dragPctOfVolume}% of volume) consumes most of the whale's alpha — only viable using postOnly Maker limit orders.`
+          ? `Marginal taker copyability. Fee + slippage drag (${slip10.dragPctOfVolume}% of volume) erodes most taker edge — consider selective limit entries and watch for adverse selection.`
           : copyabilityGrade === "D"
-            ? `Poor copyability. High fee drag (${slip10.dragPctOfVolume}%) or shallow books erode expected returns for copiers.`
-            : `Uncopyable trap for retail copiers. Despite $${naivePnlUsd.toLocaleString()} headline PnL, 2026 taker fees and 1.0¢ fill delay push copiers to $${slip10.simulatedCopierPnlUsd.toLocaleString()}.`;
+            ? `Poor copyability. High fee drag (${slip10.dragPctOfVolume}%), shallow books, or rapid turnover erode expected returns for copiers.`
+            : `Uncopyable trap for retail copiers. Despite $${naivePnlUsd.toLocaleString()} headline PnL, Nov 2026 taker fees and 1.0¢ fill delay push copiers to $${slip10.simulatedCopierPnlUsd.toLocaleString()}.`;
 
   const categoryBreakdown: WhaleCategoryBreakdown[] = Array.from(catMap.entries())
     .map(([category, stats]) => ({
@@ -933,16 +1378,28 @@ export function simulateWhaleCopyability(params: {
     displayName: params.displayName,
     auditedAt: Date.now(),
     tradeCount: trades.length,
+    logicalOrderCount,
     totalVolumeUsd: Number(totalVolumeUsd.toFixed(2)),
     naivePnlUsd: Number(naivePnlUsd.toFixed(2)),
     naiveRoiPct: Number(naiveRoiPct.toFixed(2)),
     scenarios: { slip05, slip10, slip20 },
     makerSimulatedPnlUsd,
+    makerSimulatedPnlLowUsd,
+    makerSimulatedPnlHighUsd,
+    makerFillCaptureRatio: midCapture,
+    makerCaveat,
     avgEntryPrice: Number(avgEntryPrice.toFixed(4)),
     avgHoldMinutes: Number(avgHoldMinutes.toFixed(1)),
     cryptoSharePct: Number(cryptoSharePct.toFixed(1)),
     geopoliticsSharePct: Number(geopoliticsSharePct.toFixed(1)),
     peakFeeZoneSharePct: Number(peakFeeZoneSharePct.toFixed(1)),
+    resolvedWinRatePct,
+    resolvedSampleCount,
+    resolvedSpanDays,
+    winRateScoreNudge,
+    whaleArchetype,
+    arbActivityRatioPct,
+    livePropSharePct,
     copyabilityGrade,
     copyabilityScore,
     gradeSummary,
@@ -964,6 +1421,7 @@ export interface PolymarketPolicyConfig {
   userId: string;
   walletAddress?: string | null;
   mode: "paper" | "live";
+  riskMode?: PolyRiskModeId;
   maxTradeUsd: number;
   maxDailySpendUsd: number;
   maxDailyLossUsd: number;
@@ -980,14 +1438,27 @@ export interface PolymarketPolicyConfig {
 
 export const DEFAULT_POLY_POLICY: Omit<PolymarketPolicyConfig, "userId"> = {
   mode: "paper",
+  riskMode: "balanced",
   maxTradeUsd: 100,
   maxDailySpendUsd: 500,
   maxDailyLossUsd: 75,
   maxSlippageCents: 1.0,
   maxFeeDragPct: 2.5,
   makerOnlyMode: false,
-  allowedCategories: ["geopolitics", "politics", "economics", "finance", "sports", "tech"],
-  blockedCategories: ["crypto"],
+  allowedCategories: [
+    "geopolitics",
+    "politics",
+    "economics",
+    "finance",
+    "sports",
+    "tech",
+    "elections",
+    "culture",
+    "weather",
+    "mentions",
+    "crypto"
+  ],
+  blockedCategories: ["crypto_short", "combos"],
   webhookUrl: null,
   webhookFormat: "json",
   active: true

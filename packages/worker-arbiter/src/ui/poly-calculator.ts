@@ -51,18 +51,21 @@ export function renderPolyCalculatorHtml(): string {
         <h2 style="font-size:16px;font-weight:700;margin-bottom:16px;">Trade &amp; Copy Parameters</h2>
 
         <div class="field">
-          <label for="catSelect"><span>Market Category (2026 feeRate)</span><span id="feeRateLabel" class="mono" style="color:var(--emerald);">7.2%</span></label>
+          <label for="catSelect"><span>Market Category (Nov 20, 2026 feeRate)</span><span id="feeRateLabel" class="mono" style="color:var(--emerald);">5.0%</span></label>
           <select id="catSelect" class="select">
-            <option value="crypto" selected>Crypto (7.2% feeRate — highest drag)</option>
-            <option value="economics">Economics (5.0% feeRate)</option>
-            <option value="culture">Culture (5.0% feeRate)</option>
-            <option value="weather">Weather (5.0% feeRate)</option>
-            <option value="other">Other (5.0% feeRate)</option>
-            <option value="finance">Finance (4.0% feeRate)</option>
-            <option value="politics">Politics (4.0% feeRate)</option>
-            <option value="mentions">Mentions (4.0% feeRate)</option>
-            <option value="tech">Tech (4.0% feeRate)</option>
-            <option value="sports">Sports (3.0% feeRate)</option>
+            <option value="crypto_short" selected>BTC/ETH 5m–15m Short Crypto (5.0% feeRate — 2.5% @ 50¢)</option>
+            <option value="sports">Sports — NFL/NBA/CFP (5.0% feeRate)</option>
+            <option value="elections">Elections (5.0% feeRate)</option>
+            <option value="finance">Finance (5.0% feeRate)</option>
+            <option value="tech">Tech (5.0% feeRate)</option>
+            <option value="combos">Combos / Parlays (5.0% feeRate)</option>
+            <option value="politics">Non-Election Politics (1.0% feeRate)</option>
+            <option value="crypto">Standard Crypto (1.0% feeRate)</option>
+            <option value="economics">Economics / Macro (1.0% feeRate)</option>
+            <option value="culture">Culture (1.0% feeRate)</option>
+            <option value="weather">Weather (1.0% feeRate)</option>
+            <option value="mentions">Mentions (1.0% feeRate)</option>
+            <option value="other">Other / General (5.0% feeRate — max 2.5% @ 50¢)</option>
             <option value="geopolitics">Geopolitics (0.0% — FREE)</option>
           </select>
         </div>

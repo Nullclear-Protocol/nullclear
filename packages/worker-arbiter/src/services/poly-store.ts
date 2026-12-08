@@ -282,7 +282,7 @@ export const CURATED_SEED_WHALES: SeedWhalePreset[] = [
   {
     address: "0x16b29c50f2439faf627209b1ac0c7bbddaa8a881",
     displayName: "SharpLines Sports",
-    tagline: "3% Fee Sports Closing-Line Whale",
+    tagline: "5% Fee Sports Closing-Line Whale",
     primaryCategory: "sports",
     reportedPnlUsd: 19800,
     trades: [
@@ -320,13 +320,13 @@ export const CURATED_SEED_WHALES: SeedWhalePreset[] = [
     address: "0xee00ba338c59557141789b127927a55f5cc5cea1",
     displayName: "5m BTC Taker Trap",
     tagline: "High-Fee 5m/15m Crypto Scalper (Copy-Tax Trap)",
-    primaryCategory: "crypto",
+    primaryCategory: "crypto_short",
     reportedPnlUsd: 2150,
     trades: Array.from({ length: 12 }, (_, idx) => ({
       id: `seed-cry-${idx + 1}`,
       assetId: `99001122334455667788990011223344556677889900112233445566778899001122334455${idx}`,
       marketTitle: idx % 2 === 0 ? "BTC Up or Down — 5m Interval" : "ETH Up or Down — 15m Interval",
-      category: "crypto" as PolymarketCategory,
+      category: "crypto_short" as PolymarketCategory,
       side: "BUY" as const,
       price: 0.5,
       sizeShares: 12000,

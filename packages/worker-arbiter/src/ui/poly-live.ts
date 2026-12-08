@@ -10,10 +10,10 @@ import {
 const LIVE_CATEGORIES = [
   { key: "all", label: "All Categories" },
   { key: "geopolitics", label: "Geopolitics (0%)" },
-  { key: "politics", label: "Politics (4%)" },
-  { key: "sports", label: "Sports (3%)" },
-  { key: "economics", label: "Economics (5%)" },
-  { key: "crypto", label: "Crypto (7.2%)" }
+  { key: "politics", label: "Politics (1%)" },
+  { key: "economics", label: "Economics (1%)" },
+  { key: "sports", label: "Sports (5%)" },
+  { key: "crypto_short", label: "5m/15m Crypto (5%)" }
 ];
 
 function formatAgo(ts: number): string {

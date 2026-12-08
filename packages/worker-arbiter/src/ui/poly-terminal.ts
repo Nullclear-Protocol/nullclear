@@ -2,7 +2,8 @@ import {
   DEFAULT_POLY_POLICY,
   POLYMARKET_CHAIN_ID,
   POLYMARKET_COLLATERAL,
-  POLYMARKET_ENDPOINTS
+  POLYMARKET_ENDPOINTS,
+  POLY_RISK_MODES
 } from "@nullclear/shared";
 import {
   POLY_FONTS_HEAD,
@@ -126,9 +127,25 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <div>
             <div class="eyebrow">HARD GUARDRAILS (D1 poly_policies)</div>
-            <h2 style="font-size:17px;font-weight:700;margin-top:2px;">EIP-712 Policy Rules</h2>
+            <h2 style="font-size:17px;font-weight:700;margin-top:2px;">EIP-712 Policy Rules &amp; 3-Mode Risk Guard</h2>
           </div>
           <span id="policySaveBadge" class="pill pill-safe">ACTIVE</span>
+        </div>
+
+        <!-- 3-Mode Risk Selector (Strict / Balanced / Degen) -->
+        <div class="card-muted" style="margin-bottom:14px;">
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-bottom:8px;">RISK GUARD PRESET</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <button type="button" id="riskBtnStrict" class="btn btn-secondary btn-sm" onclick="applyRiskMode('strict')">Strict Guard</button>
+            <button type="button" id="riskBtnBalanced" class="btn btn-primary btn-sm" onclick="applyRiskMode('balanced')">Balanced</button>
+            <button type="button" id="riskBtnDegen" class="btn btn-secondary btn-sm" style="color:var(--rose);border-color:var(--rose-border);" onclick="applyRiskMode('degen')">Degen Mode</button>
+          </div>
+          <div id="riskModeDesc" style="font-size:12px;color:var(--muted);margin-top:8px;">
+            ${POLY_RISK_MODES.balanced.description}
+          </div>
+          <div id="degenWarnBox" style="display:none;margin-top:8px;padding:8px 10px;border-radius:7px;background:var(--rose-bg);border:1px solid var(--rose-border);color:#FDA4AF;font-size:11.5px;font-weight:600;">
+            ${POLY_RISK_MODES.degen.warning}
+          </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -234,15 +251,18 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
             <input id="ordAssetId" class="input" value="${escapeHtml(defaultAsset)}" />
           </div>
           <div class="field">
-            <label for="ordCategory"><span>Category</span></label>
+            <label for="ordCategory"><span>Category (Nov 20, 2026)</span></label>
             <select id="ordCategory" class="select">
               <option value="geopolitics" ${defaultCategory === "geopolitics" ? "selected" : ""}>Geopolitics (0% Fee)</option>
-              <option value="politics" ${defaultCategory === "politics" ? "selected" : ""}>Politics (4%)</option>
-              <option value="sports" ${defaultCategory === "sports" ? "selected" : ""}>Sports (3%)</option>
-              <option value="economics" ${defaultCategory === "economics" ? "selected" : ""}>Economics (5%)</option>
-              <option value="finance" ${defaultCategory === "finance" ? "selected" : ""}>Finance (4%)</option>
-              <option value="tech" ${defaultCategory === "tech" ? "selected" : ""}>Tech (4%)</option>
-              <option value="crypto" ${defaultCategory === "crypto" ? "selected" : ""}>Crypto (7.2%)</option>
+              <option value="politics" ${defaultCategory === "politics" ? "selected" : ""}>Non-Election Politics (1%)</option>
+              <option value="economics" ${defaultCategory === "economics" ? "selected" : ""}>Economics (1%)</option>
+              <option value="crypto" ${defaultCategory === "crypto" ? "selected" : ""}>Standard Crypto (1%)</option>
+              <option value="sports" ${defaultCategory === "sports" ? "selected" : ""}>Sports (5%)</option>
+              <option value="elections" ${defaultCategory === "elections" ? "selected" : ""}>Elections (5%)</option>
+              <option value="finance" ${defaultCategory === "finance" ? "selected" : ""}>Finance (5%)</option>
+              <option value="tech" ${defaultCategory === "tech" ? "selected" : ""}>Tech (5%)</option>
+              <option value="crypto_short" ${defaultCategory === "crypto_short" ? "selected" : ""}>BTC/ETH 5m–15m Crypto (5%)</option>
+              <option value="combos" ${defaultCategory === "combos" ? "selected" : ""}>Combos (5%)</option>
             </select>
           </div>
         </div>
@@ -319,6 +339,35 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
       </div>
     </div>
 
+    <!-- Dodged Bullets Counterfactual Ledger -->
+    <div class="card" style="margin-top:20px;border-color:var(--emerald-border);">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div>
+          <div class="eyebrow">COUNTERFACTUAL PROTECTION PROOF</div>
+          <h2 style="font-size:17px;font-weight:700;margin-top:2px;">Dodged Bullets Ledger (Blocked Copy-Tax &amp; Toxic Fills)</h2>
+        </div>
+        <div id="dodgedSummaryPill" class="pill pill-safe">0 Blocked &middot; $0.00 Friction Saved</div>
+      </div>
+      <div class="table-wrap">
+        <table class="poly-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Market</th>
+              <th>Size</th>
+              <th>Blocked Reason</th>
+              <th>Fee Saved</th>
+              <th>Slippage Saved</th>
+              <th>Total Avoided</th>
+            </tr>
+          </thead>
+          <tbody id="dodgedBody">
+            <tr><td colspan="7" style="color:var(--muted);">No blocked trades logged yet. Try "Test Block: Crypto Trap" above to see NullClear log avoided Copy-Tax in real time.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card" style="margin-top:20px;">
       <div class="eyebrow">PUBLIC CRYPTOGRAPHIC AUDIT TRAIL (nullclear.dev/receipt/[id])</div>
       <h2 style="font-size:17px;font-weight:700;margin:4px 0 12px;">Policy Evaluation Receipts (Allowed &amp; Blocked)</h2>
@@ -346,11 +395,28 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
   ${renderPolyFooter()}
 
   <script>
-    const ALL_CATS = ['geopolitics','politics','economics','finance','sports','tech','culture','weather','mentions','crypto'];
+    const ALL_CATS = ['geopolitics','politics','economics','crypto','sports','elections','finance','tech','culture','weather','mentions','crypto_short','combos'];
+    const RISK_MODES = ${JSON.stringify(POLY_RISK_MODES)};
     let execMode = '${defaultMode}';
     let connectedWallet = null;
     let allowedCats = new Set(${JSON.stringify(DEFAULT_POLY_POLICY.allowedCategories)});
     let blockedCats = new Set(${JSON.stringify(DEFAULT_POLY_POLICY.blockedCategories)});
+
+    function applyRiskMode(modeId) {
+      const m = RISK_MODES[modeId] || RISK_MODES.balanced;
+      document.getElementById('polMaxSlip').value = m.maxSlippageCents;
+      document.getElementById('polMaxFeeDrag').value = m.maxFeeDragPct;
+      document.getElementById('polMakerOnly').checked = Boolean(m.makerOnlyMode);
+      blockedCats = new Set(m.blockedCategories || []);
+      allowedCats = new Set(ALL_CATS.filter(c => !blockedCats.has(c)));
+      document.getElementById('riskModeDesc').textContent = m.description;
+      document.getElementById('degenWarnBox').style.display = m.warning ? 'block' : 'none';
+      ['strict','balanced','degen'].forEach(id => {
+        const el = document.getElementById('riskBtn' + id.charAt(0).toUpperCase() + id.slice(1));
+        if (el) el.className = 'btn btn-sm ' + (id === modeId ? 'btn-primary' : 'btn-secondary');
+      });
+      renderCatPills();
+    }
 
     function getUserId() {
       let id = localStorage.getItem('nc_poly_uid');
@@ -419,7 +485,7 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
         document.getElementById('ordPostOnly').checked = false;
       } else {
         document.getElementById('ordTitle').value = 'BTC Up or Down — 5m Interval';
-        document.getElementById('ordCategory').value = 'crypto';
+        document.getElementById('ordCategory').value = 'crypto_short';
         document.getElementById('ordSize').value = '250';
         document.getElementById('ordTrigger').value = '0.500';
         document.getElementById('ordAsk').value = '0.530';
@@ -575,6 +641,25 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
           posBody.innerHTML = data.positions.map(pos =>
             '<tr><td>' + pos.marketTitle + '</td><td class="mono">' + pos.category + '</td><td class="mono">' + pos.side + '</td><td class="mono">' + pos.shares.toFixed(2) + '</td><td class="mono">$' + pos.avgEntryPrice.toFixed(3) + '</td><td class="mono">$' + pos.costBasisUsd.toFixed(2) + '</td><td class="mono" style="color:' + (pos.unrealizedPnlUsd >= 0 ? '#10B981' : '#F43F5E') + ';">' + (pos.unrealizedPnlUsd >= 0 ? '+$' : '-$') + Math.abs(pos.unrealizedPnlUsd).toFixed(2) + '</td></tr>'
           ).join('');
+        }
+
+        const dBody = document.getElementById('dodgedBody');
+        const dPill = document.getElementById('dodgedSummaryPill');
+        if (data.dodgedBullets) {
+          dPill.textContent = data.dodgedBullets.blockedCount + ' Blocked · $' + Number(data.dodgedBullets.totalFrictionSavedUsd || 0).toFixed(2) + ' Friction Saved';
+          if (data.dodgedBullets.items && data.dodgedBullets.items.length > 0) {
+            dBody.innerHTML = data.dodgedBullets.items.map(d =>
+              '<tr>' +
+                '<td class="mono" style="font-size:11.5px;color:var(--muted);">' + new Date(d.createdAt).toLocaleTimeString() + '</td>' +
+                '<td>' + d.marketTitle + '</td>' +
+                '<td class="mono">$' + Number(d.orderSizeUsd).toFixed(2) + '</td>' +
+                '<td><span class="pill pill-danger">' + d.rejectionCode + '</span></td>' +
+                '<td class="mono" style="color:var(--emerald);">$' + Number(d.estimatedFeeSavedUsd).toFixed(2) + '</td>' +
+                '<td class="mono" style="color:var(--emerald);">$' + Number(d.estimatedSlippageSavedUsd).toFixed(2) + '</td>' +
+                '<td class="mono" style="color:var(--emerald);font-weight:700;">+$' + Number(d.totalFrictionSavedUsd).toFixed(2) + '</td>' +
+              '</tr>'
+            ).join('');
+          }
         }
 
         const rBody = document.getElementById('receiptsBody');

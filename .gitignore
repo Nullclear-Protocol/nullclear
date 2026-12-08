@@ -10,6 +10,7 @@ dist
 .env
 .env.local
 .env.*.local
+.env.poly-runner
 *.pem
 
 # Cloudflare & Wrangler
@@ -29,3 +30,11 @@ Thumbs.db
 
 # Private outreach & lead dossiers
 docs/outreach/
+NULLCLEAR_POLY_OUTREACH_LOG.md
+NULLCLEAR_POLY_DAY2_QUEUE.md
+NULLCLEAR_POLY_PLAYBOOK.md
+NULLCLEAR_POLY_TEARDOWN_POST.md
+
+# Local copy-runner runtime state & journal
+output/poly-copy-runner-state.json
+output/poly-copy-journal.md

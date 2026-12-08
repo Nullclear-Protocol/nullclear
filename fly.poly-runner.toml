@@ -1,0 +1,13 @@
+app = "nullclear-poly-runner"
+primary_region = "arn"
+
+[build]
+  dockerfile = "Dockerfile.poly-runner"
+
+[mounts]
+  source = "poly_runner_data"
+  destination = "/app/output"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

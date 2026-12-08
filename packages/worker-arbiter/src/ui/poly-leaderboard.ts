@@ -11,11 +11,12 @@ import {
 
 const FILTER_TABS = [
   { key: "all", label: "All Categories" },
-  { key: "geopolitics", label: "Geopolitics (0% Fee)" },
-  { key: "politics", label: "Politics (4%)" },
-  { key: "sports", label: "Sports (3%)" },
-  { key: "economics", label: "Economics (5%)" },
-  { key: "crypto", label: "Crypto (7.2%)" }
+  { key: "geopolitics", label: "Geopolitics (0%)" },
+  { key: "politics", label: "Politics (1%)" },
+  { key: "economics", label: "Economics (1%)" },
+  { key: "sports", label: "Sports (5%)" },
+  { key: "elections", label: "Elections (5%)" },
+  { key: "crypto_short", label: "5m/15m Crypto (5%)" }
 ];
 
 export function renderPolyLeaderboardHtml(
@@ -103,7 +104,7 @@ export function renderPolyLeaderboardHtml(
               <th>Category</th>
               <th>Reported PnL</th>
               <th>Net Copier PnL (1¢)</th>
-              <th>Maker Guard PnL</th>
+              <th title="Conservative 0%-fee postOnly limit midpoint after adverse-selection & partial-fill haircut">Est. Limit PnL*</th>
               <th>Copy-Tax Drag</th>
               <th>Actions</th>
             </tr>
@@ -114,6 +115,9 @@ export function renderPolyLeaderboardHtml(
         </table>
       </div>
     </div>
+    <p class="mono" style="font-size:11.5px;color:var(--dim);margin-top:10px;">
+      * Est. Limit PnL models $0-fee <code style="color:var(--muted);">postOnly</code> resting bids with an explicit adverse-selection &amp; partial-fill haircut (45%–72% capture for slower conviction wallets; 20%–45% for fast/two-sided bots). We never assume 100% passive fill rates.
+    </p>
 
     <!-- Email Lead Capture for Leaderboard Watchlist -->
     <section class="card" style="margin-top:22px;border-color:var(--emerald-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">

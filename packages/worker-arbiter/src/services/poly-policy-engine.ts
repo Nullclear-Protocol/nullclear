@@ -20,6 +20,7 @@ import {
   type PaperTradeRecord,
   type PolicyReceiptRecord
 } from "./poly-store.js";
+import { getPolyCommercialStore } from "./poly-partners.js";
 
 const FALLBACK_DEV_ARBITER_KEY =
   "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as `0x${string}`;
@@ -235,6 +236,36 @@ export async function executeGuardedPolymarketOrder(
 
   await store.savePolicyReceipt(receipt);
   const receiptUrl = `https://nullclear.dev/receipt/${encodeURIComponent(receiptId)}`;
+
+  // Record every BLOCKED order into the Dodged Bullets Counterfactual Ledger
+  if (evaluation.verdict === "BLOCKED") {
+    const slipDollars = Math.max(0, evaluation.slippageCents / 100);
+    const estSlippageSavedUsd = Number((evaluation.shares * slipDollars).toFixed(2));
+    const estFeeSavedUsd = Number(evaluation.polymarketFeeUsd.toFixed(2));
+    const totalFrictionSavedUsd = Number((estFeeSavedUsd + estSlippageSavedUsd).toFixed(2));
+    await getPolyCommercialStore(env).saveDodgedBullet({
+      id: `dodge_${now}_${randSuffix}`,
+      receiptId,
+      userId: input.userId,
+      whaleAddress: receipt.whaleAddress,
+      assetId: input.assetId,
+      marketTitle: input.marketTitle,
+      category: evaluation.category,
+      side: input.side,
+      orderSizeUsd: receipt.orderSizeUsd,
+      triggerPrice: receipt.triggerPrice,
+      liveBookAsk: receipt.liveBookAsk,
+      rejectionCode: evaluation.primaryRejectionCode || "POLICY_BLOCKED",
+      estimatedFeeSavedUsd: estFeeSavedUsd,
+      estimatedSlippageSavedUsd: estSlippageSavedUsd,
+      totalFrictionSavedUsd,
+      resolutionPrice: null,
+      counterfactualPnlUsd: null,
+      status: "open",
+      createdAt: now,
+      resolvedAt: null
+    });
+  }
 
   // Paper Mode trade + position accounting
   let paperTrade: PaperTradeRecord | undefined;
