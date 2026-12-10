@@ -3236,8 +3236,9 @@ export class D1ArbiterStore implements IArbiterStore {
            GROUP BY day, is_24h
            ORDER BY day ASC`
         )
-        .bind(cutoff24h, cutoff14d)
-        .all<SqlAggregatedDayRow & { is_24h: number }>(),
+        .bind(cutoff24h, cutoff7d)
+        .all<SqlAggregatedDayRow & { is_24h: number }>()
+        .catch(() => ({ results: [] as Array<SqlAggregatedDayRow & { is_24h: number }> })),
       this.db
         .prepare(
           `SELECT * FROM traffic_events
@@ -3262,10 +3263,11 @@ export class D1ArbiterStore implements IArbiterStore {
              AND path NOT LIKE '/v1/bazaar/directory%'
              AND (user_agent IS NULL OR user_agent NOT LIKE '%NullClear-Canary-Auditor%')
            ORDER BY timestamp DESC
-           LIMIT 600`
+           LIMIT 250`
         )
         .bind(cutoff7d)
-        .all<any>(),
+        .all<any>()
+        .catch(() => ({ results: [] as any[] })),
       this.db
         .prepare(
           `SELECT * FROM traffic_events
@@ -3285,21 +3287,26 @@ export class D1ArbiterStore implements IArbiterStore {
              AND path NOT LIKE '/v1/trending%'
              AND path NOT LIKE '/v1/stats%'
            ORDER BY timestamp DESC
-           LIMIT 3500`
+           LIMIT 600`
         )
         .bind(cutoff7d)
-        .all<any>(),
+        .all<any>()
+        .catch(() => ({ results: [] as any[] })),
       this.db
-        .prepare("SELECT * FROM traffic_events WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 2000")
-        .bind(cutoff7d)
-        .all<any>(),
+        .prepare("SELECT * FROM traffic_events WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 300")
+        .bind(cutoff24h)
+        .all<any>()
+        .catch(() => ({ results: [] as any[] })),
       this.db
         .prepare(
-          "SELECT client_key, usage_date, call_count, updated_at FROM free_tier_usage WHERE usage_date >= ? ORDER BY usage_date DESC, call_count DESC, updated_at DESC LIMIT 300"
+          "SELECT client_key, usage_date, call_count, updated_at FROM free_tier_usage WHERE usage_date >= ? ORDER BY usage_date DESC, call_count DESC, updated_at DESC LIMIT 150"
         )
         .bind(cutoff14dDate)
-        .all<{ client_key: string; usage_date: string; call_count: number; updated_at: number }>(),
-      this.listRecentClearings(100),
+        .all<{ client_key: string; usage_date: string; call_count: number; updated_at: number }>()
+        .catch(() => ({
+          results: [] as Array<{ client_key: string; usage_date: string; call_count: number; updated_at: number }>
+        })),
+      this.listRecentClearings(50).catch(() => []),
       this.db
         .prepare("SELECT COUNT(*) as total_passes, COALESCE(SUM(credits_remaining), 0) as total_credits FROM api_passes")
         .first<{ total_passes: number; total_credits: number }>()

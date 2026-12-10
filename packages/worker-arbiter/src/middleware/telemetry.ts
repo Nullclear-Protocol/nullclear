@@ -506,7 +506,8 @@ telemetryRouter.get("/funnel", async (c) => {
   });
 });
 
-const TELEMETRY_HISTORY_CACHE_CONTROL = "public, max-age=15, s-maxage=15";
+const TELEMETRY_HISTORY_CACHE_CONTROL = "public, max-age=15, s-maxage=60, stale-while-revalidate=120";
+const TELEMETRY_HISTORY_KV_TTL_SECONDS = 60;
 
 export async function serveLiveHistoryResponse(
   c: {
@@ -543,6 +544,29 @@ export async function serveLiveHistoryResponse(
     } catch {}
   }
 
+  const kvCache = c.env.DB ? (c.env.NULLCLEAR_CACHE || c.env.KV) : undefined;
+  const kvKey = `telemetry:history:v1:${mode}:${limit}:${filter}:${search.slice(0, 64)}`;
+  if (kvCache) {
+    try {
+      const cachedBody = await kvCache.get(kvKey);
+      if (cachedBody) {
+        const kvHeaders = new Headers({
+          "Content-Type": mode === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+          "Cache-Control": TELEMETRY_HISTORY_CACHE_CONTROL,
+          "X-NullClear-Cache": "KV_HIT"
+        });
+        const kvRes = new Response(cachedBody, { status: 200, headers: kvHeaders });
+        if (edgeCache) {
+          const putPromise = edgeCache.put(edgeCacheReq, kvRes.clone()).catch(() => {});
+          if (c.executionCtx && typeof c.executionCtx.waitUntil === "function") {
+            c.executionCtx.waitUntil(putPromise);
+          }
+        }
+        return kvRes;
+      }
+    } catch {}
+  }
+
   const store = getArbiterStore(c.env);
   const report = await store.getProductHistoryAndDiagnostics({ limit, filter, search });
 
@@ -561,6 +585,13 @@ export async function serveLiveHistoryResponse(
     "X-NullClear-Cache": "MISS"
   });
   const res = new Response(body, { status: 200, headers });
+
+  if (kvCache) {
+    const kvPutPromise = kvCache.put(kvKey, body, { expirationTtl: TELEMETRY_HISTORY_KV_TTL_SECONDS }).catch(() => {});
+    if (c.executionCtx && typeof c.executionCtx.waitUntil === "function") {
+      c.executionCtx.waitUntil(kvPutPromise);
+    }
+  }
 
   if (edgeCache) {
     const putPromise = edgeCache.put(edgeCacheReq, res.clone()).catch(() => {});
