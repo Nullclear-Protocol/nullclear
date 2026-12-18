@@ -5,6 +5,13 @@
   "description": "7-chain EVM/Solana 1-call Pre-Sign Firewall, Guarded RPC, Proxy/ABI Inspector & x402 Escrow",
   "version": "1.6.0",
   "websiteUrl": "https://nullclear.dev",
+  "icons": [
+    {
+      "src": "https://nullclear.dev/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/Nullclear-Protocol/nullclear",
     "source": "github",
