@@ -525,7 +525,7 @@ const BAZAAR_MARKET_ORACLE_EXTENSION = {
 const BAZAAR_TOKEN_SECURITY_EXTENSION = {
   discoverable: true,
   description:
-    "7-chain (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana + Token-2022) token security, proxy resolution, buy/sell tax, liquidity & honeypot scanner for AI trading agents.",
+    "Solana pump.fun / Token-2022 & 7-chain EVM (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC) rug, honeypot, proxy & buy/sell tax audit for AI trading agents ($0.005 single or $0.025 for 15-token batch via POST /v1/bazaar/scan-batch).",
   info: {
     input: {
       type: "http",
@@ -855,7 +855,7 @@ const BAZAAR_AUDIT_EXTENSION = {
 const BAZAAR_SCAN_BATCH_EXTENSION = {
   discoverable: true,
   description:
-    "7-chain batch token pre-flight security firewall (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana + Token-2022; up to 15 unique tokens per $0.025 call). Checks D1 cache first, disassembles EVM bytecode, detects honeypots/taxes/rugs, and returns an aggregated EXECUTE_SAFE or ABORT_CRITICAL_TRAP verdict.",
+    "Solana pump.fun / Token-2022 & 7-chain EVM batch pre-flight security firewall (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana; up to 15 unique tokens per $0.025 call — 67% cheaper than single scans). Checks D1 cache first, disassembles EVM bytecode, detects honeypots/taxes/rugs, and returns an aggregated EXECUTE_SAFE or ABORT_CRITICAL_TRAP verdict.",
   info: {
     input: {
       type: "http",
@@ -1559,6 +1559,24 @@ async function handleBazaarPayment<TPrefetch = undefined>(
           extensions: {
             bazaar: bazaarExtension
           },
+          paymentOptions: {
+            x402PerCall: {
+              method: "Attach X-Payment or PAYMENT-SIGNATURE (EIP-3009 Base USDC)",
+              priceUsdc: `$${priceUsd}`,
+              network: "eip155:8453"
+            },
+            prepaidPass: {
+              description: "Zero per-call signing via Bearer API key (Authorization: Bearer nc_live_...)",
+              buyEndpoint: "POST https://api.nullclear.dev/v1/pass/buy",
+              checkoutUrl: "https://nullclear.dev/buy-pass",
+              startingPrice: "$1 USDC (200 credits)"
+            },
+            batchScan: {
+              description: "Scan up to 15 Solana pump.fun / Token-2022 or EVM tokens in one call (67% cheaper per token)",
+              endpoint: "POST https://api.nullclear.dev/v1/bazaar/scan-batch",
+              priceUsdc: "$0.025"
+            }
+          },
           _nullclear: buildNullClearMetadata({ verified: false, freeTrialRemaining: 0 }, c.env)
         },
         402
@@ -1574,7 +1592,7 @@ async function handleBazaarPayment<TPrefetch = undefined>(
       errorResponse: c.json(
         {
           error: "Payment Required",
-          message: `x402 payment required: ${amountAtomic} atomic units ($${priceUsd} USDC) on Base Mainnet`,
+          message: `x402 payment required: ${amountAtomic} atomic units ($${priceUsd} USDC) on Base Mainnet. Or use a Prepaid Pass (POST /v1/pass/buy, from $1), 15-token batch scan (POST /v1/bazaar/scan-batch, $0.025), or test with header 'x-nullclear-free-trial: true'.`,
           x402Version: 2,
           scheme: "exact",
           network: "eip155:8453",
@@ -1605,6 +1623,28 @@ async function handleBazaarPayment<TPrefetch = undefined>(
           ],
           extensions: {
             bazaar: bazaarExtension
+          },
+          paymentOptions: {
+            x402PerCall: {
+              method: "Attach X-Payment or PAYMENT-SIGNATURE (EIP-3009 Base USDC)",
+              priceUsdc: `$${priceUsd}`,
+              network: "eip155:8453"
+            },
+            prepaidPass: {
+              description: "Zero per-call signing via Bearer API key (Authorization: Bearer nc_live_...)",
+              buyEndpoint: "POST https://api.nullclear.dev/v1/pass/buy",
+              checkoutUrl: "https://nullclear.dev/buy-pass",
+              startingPrice: "$1 USDC (200 credits)"
+            },
+            batchScan: {
+              description: "Scan up to 15 Solana pump.fun / Token-2022 or EVM tokens in one call (67% cheaper per token)",
+              endpoint: "POST https://api.nullclear.dev/v1/bazaar/scan-batch",
+              priceUsdc: "$0.025"
+            },
+            freeTrial: {
+              header: "x-nullclear-free-trial: true",
+              quota: `${BAZAAR_FREE_TIER_DAILY_LIMIT} free test calls/day/IP (no wallet required)`
+            }
           },
           _nullclear: buildNullClearMetadata({ verified: true }, c.env)
         },

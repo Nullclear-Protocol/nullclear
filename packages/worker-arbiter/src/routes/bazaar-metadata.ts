@@ -17,19 +17,19 @@ export const BAZAAR_RESOURCE_METADATA: Record<string, BazaarResourceMeta> = {
   "/v1/bazaar/token-security": {
     serviceName: "NullClear Token Security",
     toolName: "nullclear_token_security",
-    tags: ["security", "honeypot", "token", "defi", "tax", "solana", "base", "x402"],
+    tags: ["security", "honeypot", "token", "defi", "tax", "solana", "pumpfun", "base", "x402"],
     iconUrl: NULLCLEAR_ICON_URL
   },
   "/v1/bazaar/token-verdict": {
     serviceName: "NullClear Token Verdict",
     toolName: "nullclear_token_verdict",
-    tags: ["verdict", "grade", "card", "security", "honeypot", "token", "solana", "base", "x402"],
+    tags: ["verdict", "grade", "card", "security", "honeypot", "token", "solana", "pumpfun", "base", "x402"],
     iconUrl: NULLCLEAR_ICON_URL
   },
   "/v1/bazaar/scan-batch": {
     serviceName: "NullClear Batch Token Scanner",
     toolName: "nullclear_scan_batch",
-    tags: ["security", "batch", "honeypot", "token", "defi", "firewall", "multichain"],
+    tags: ["security", "batch", "honeypot", "token", "solana", "pumpfun", "defi", "firewall", "multichain"],
     iconUrl: NULLCLEAR_ICON_URL
   },
   "/v1/bazaar/wallet-risk": {

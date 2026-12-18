@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Nullclear-Protocol/nullclear",
   "title": "NullClear Pre-Execution Firewall & Arbiter",
-  "description": "7-chain EVM/Solana 1-call Pre-Sign Firewall, Guarded RPC, Proxy/ABI Inspector & x402 Escrow",
-  "version": "1.6.0",
+  "description": "7-chain EVM & Solana pump.fun Pre-Sign Firewall, 15-token Batch Scanner, Guarded RPC & x402 Escrow",
+  "version": "1.6.1",
   "websiteUrl": "https://nullclear.dev",
   "icons": [
     {
