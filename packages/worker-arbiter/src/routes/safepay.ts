@@ -933,8 +933,106 @@ safepayRouter.post("/deals/:dealId/deliver", async (c) => {
   });
 });
 
+const SAFEPAY_AUTH_MAX_SKEW_SEC = 300; // ±5 minutes
+
+export function buildSafePayActionMessage(params: {
+  action: "approve" | "void" | "download";
+  dealId: string;
+  chainId: number;
+  nonce: string;
+  timestamp: number;
+}): string {
+  return [
+    `NullClear SafePay ${params.action.toUpperCase()}`,
+    `Deal: ${params.dealId}`,
+    `Chain: ${params.chainId}`,
+    `Nonce: ${params.nonce}`,
+    `Timestamp: ${params.timestamp}`
+  ].join("\n");
+}
+
+async function verifySafePayWalletAttestation(params: {
+  action: "approve" | "void" | "download";
+  deal: { id: string; chainId: number };
+  expectedAddress: string | null | undefined;
+  providedAddress?: string | null;
+  signature?: string | null;
+  nonce?: string | null;
+  timestampRaw?: string | number | null;
+}): Promise<{ ok: true } | { ok: false; status: 401 | 403; error: string; message: string }> {
+  const { action, deal, expectedAddress, providedAddress, signature, nonce, timestampRaw } = params;
+  if (!expectedAddress) {
+    return {
+      ok: false,
+      status: 403,
+      error: "WALLET_NOT_BOUND",
+      message: `Deal has no bound ${action} wallet address to verify against`
+    };
+  }
+  if (providedAddress && providedAddress.toLowerCase() !== expectedAddress.toLowerCase()) {
+    return {
+      ok: false,
+      status: 403,
+      error: "WALLET_ADDRESS_MISMATCH",
+      message: "Provided wallet address does not match the authorized deal party"
+    };
+  }
+  if (!signature || typeof signature !== "string" || !/^0x[0-9a-fA-F]{130,}$/.test(signature.trim())) {
+    return {
+      ok: false,
+      status: 401,
+      error: "WALLET_SIGNATURE_REQUIRED",
+      message: `A signed wallet attestation (signature, nonce, timestamp) is required for SafePay ${action}`
+    };
+  }
+  const cleanNonce = typeof nonce === "string" ? nonce.trim() : "";
+  if (!cleanNonce || cleanNonce.length > 128) {
+    return {
+      ok: false,
+      status: 401,
+      error: "INVALID_NONCE",
+      message: "A non-empty nonce (<= 128 chars) is required for SafePay signature verification"
+    };
+  }
+  const ts = typeof timestampRaw === "number" ? timestampRaw : Number(timestampRaw);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isInteger(ts) || Math.abs(nowSec - ts) > SAFEPAY_AUTH_MAX_SKEW_SEC) {
+    return {
+      ok: false,
+      status: 401,
+      error: "SIGNATURE_TIMESTAMP_EXPIRED",
+      message: `Attestation timestamp must be an integer Unix second within ±${SAFEPAY_AUTH_MAX_SKEW_SEC}s of server time`
+    };
+  }
+
+  const message = buildSafePayActionMessage({
+    action,
+    dealId: deal.id,
+    chainId: deal.chainId,
+    nonce: cleanNonce,
+    timestamp: ts
+  });
+
+  const valid = await verifyMessage({
+    address: expectedAddress as `0x${string}`,
+    message,
+    signature: signature.trim() as `0x${string}`
+  }).catch(() => false);
+
+  if (!valid) {
+    return {
+      ok: false,
+      status: 403,
+      error: "INVALID_WALLET_SIGNATURE",
+      message: `Wallet signature verification failed for SafePay ${action}`
+    };
+  }
+
+  return { ok: true };
+}
+
 // ============================================================================
-// 5. POST /api/safepay/deals/:dealId/approve — 1-Click Buyer Optimistic Release
+// 5. POST /api/safepay/deals/:dealId/approve — Buyer-Signed Optimistic Release
 // ============================================================================
 safepayRouter.post("/deals/:dealId/approve", async (c) => {
   const dealId = c.req.param("dealId");
@@ -945,15 +1043,36 @@ safepayRouter.post("/deals/:dealId/approve", async (c) => {
     return c.json({ success: false, error: "DEAL_NOT_FOUND" }, 404);
   }
 
-  if (deal.status !== "DELIVERED_AWAITING_APPROVAL" && deal.status !== "FUNDED_LOCKED") {
+  if (deal.status !== "DELIVERED_AWAITING_APPROVAL") {
     return c.json(
       {
         success: false,
         error: "INVALID_DEAL_STATE",
-        message: `Deal cannot be approved from status ${deal.status}`
+        message: `Deal can only be approved from DELIVERED_AWAITING_APPROVAL (current: ${deal.status})`
       },
       400
     );
+  }
+
+  let body: any = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+
+  const auth = await verifySafePayWalletAttestation({
+    action: "approve",
+    deal,
+    expectedAddress: deal.buyerAddress,
+    providedAddress:
+      body.buyerAddress || body.callerAddress || c.req.header("X-Buyer-Address") || null,
+    signature: body.buyerSignature || body.signature || c.req.header("X-Buyer-Signature") || null,
+    nonce: body.nonce || c.req.header("X-SafePay-Nonce") || null,
+    timestampRaw: body.timestamp ?? c.req.header("X-SafePay-Timestamp") ?? null
+  });
+  if (!auth.ok) {
+    return c.json({ success: false, error: auth.error, message: auth.message }, auth.status);
   }
 
   const settlement = await executeAtomicDualSettlement(
@@ -996,7 +1115,7 @@ safepayRouter.post("/deals/:dealId/approve", async (c) => {
 });
 
 // ============================================================================
-// 6. POST /api/safepay/deals/:dealId/void — Instant Buyer Void / Expiry Cancel
+// 6. POST /api/safepay/deals/:dealId/void — Signed Buyer Void / Mutual Cancel / Expiry
 // ============================================================================
 safepayRouter.post("/deals/:dealId/void", async (c) => {
   const dealId = c.req.param("dealId");
@@ -1025,26 +1144,84 @@ safepayRouter.post("/deals/:dealId/void", async (c) => {
     body = {};
   }
 
-  const callerAddress = String(body.callerAddress || body.buyerAddress || "").toLowerCase();
   const nowSec = Math.floor(Date.now() / 1000);
   const isExpired = nowSec > deal.expiresAt;
   const isMutualCancel = Boolean(body.mutualCancel);
+  const nonce = body.nonce || c.req.header("X-SafePay-Nonce") || null;
+  const timestampRaw = body.timestamp ?? c.req.header("X-SafePay-Timestamp") ?? null;
 
-  if (
-    deal.status === "FUNDED_LOCKED" &&
-    !isExpired &&
-    !isMutualCancel &&
-    deal.buyerAddress &&
-    callerAddress !== deal.buyerAddress.toLowerCase()
-  ) {
-    return c.json(
-      {
-        success: false,
-        error: "VOID_NOT_AUTHORIZED",
-        message: "Only the buyer or mutual agreement can void a locked deal before expiration"
-      },
-      403
-    );
+  if (!isExpired) {
+    if (isMutualCancel) {
+      const buyerAuth = await verifySafePayWalletAttestation({
+        action: "void",
+        deal,
+        expectedAddress: deal.buyerAddress,
+        providedAddress: body.buyerAddress || c.req.header("X-Buyer-Address") || null,
+        signature: body.buyerSignature || c.req.header("X-Buyer-Signature") || null,
+        nonce,
+        timestampRaw
+      });
+      if (!buyerAuth.ok) {
+        return c.json(
+          { success: false, error: buyerAuth.error, message: `Mutual cancel buyer check failed: ${buyerAuth.message}` },
+          buyerAuth.status
+        );
+      }
+
+      const sellerAuth = await verifySafePayWalletAttestation({
+        action: "void",
+        deal,
+        expectedAddress: deal.sellerAddress,
+        providedAddress: body.sellerAddress || c.req.header("X-Seller-Address") || null,
+        signature: body.sellerSignature || c.req.header("X-Seller-Signature") || null,
+        nonce,
+        timestampRaw
+      });
+      if (!sellerAuth.ok) {
+        return c.json(
+          { success: false, error: sellerAuth.error, message: `Mutual cancel seller check failed: ${sellerAuth.message}` },
+          sellerAuth.status
+        );
+      }
+    } else if (deal.buyerAddress) {
+      const buyerAuth = await verifySafePayWalletAttestation({
+        action: "void",
+        deal,
+        expectedAddress: deal.buyerAddress,
+        providedAddress:
+          body.callerAddress || body.buyerAddress || c.req.header("X-Buyer-Address") || null,
+        signature: body.buyerSignature || body.signature || c.req.header("X-Buyer-Signature") || null,
+        nonce,
+        timestampRaw
+      });
+      if (!buyerAuth.ok) {
+        return c.json({ success: false, error: buyerAuth.error, message: buyerAuth.message }, buyerAuth.status);
+      }
+    } else if (deal.sellerAddress) {
+      // Unfunded deal (no buyerAddress bound yet): require seller signature to void before expiry
+      const sellerAuth = await verifySafePayWalletAttestation({
+        action: "void",
+        deal,
+        expectedAddress: deal.sellerAddress,
+        providedAddress:
+          body.callerAddress || body.sellerAddress || c.req.header("X-Seller-Address") || null,
+        signature: body.sellerSignature || body.signature || c.req.header("X-Seller-Signature") || null,
+        nonce,
+        timestampRaw
+      });
+      if (!sellerAuth.ok) {
+        return c.json({ success: false, error: sellerAuth.error, message: sellerAuth.message }, sellerAuth.status);
+      }
+    } else {
+      return c.json(
+        {
+          success: false,
+          error: "VOID_NOT_AUTHORIZED",
+          message: "Cannot void an unexpired deal without an authorized wallet signature"
+        },
+        403
+      );
+    }
   }
 
   deal.status = "VOIDED_EXPIRED";
@@ -1103,23 +1280,20 @@ safepayRouter.get("/deals/:dealId/download", async (c) => {
   }
 
   const buyerSig = c.req.query("signature") || c.req.header("X-Buyer-Signature");
-  if (buyerSig) {
-    const validMsg = await verifyMessage({
-      address: deal.buyerAddress,
-      message: `NullClear SafePay Download:${deal.id}`,
-      signature: buyerSig as `0x${string}`
-    }).catch(() => false);
+  const nonce = c.req.query("nonce") || c.req.header("X-SafePay-Nonce");
+  const timestampRaw = c.req.query("timestamp") || c.req.header("X-SafePay-Timestamp");
 
-    if (!validMsg) {
-      return c.json(
-        {
-          success: false,
-          error: "INVALID_BUYER_SIGNATURE",
-          message: "Wallet signature verification failed for deliverable download"
-        },
-        403
-      );
-    }
+  const auth = await verifySafePayWalletAttestation({
+    action: "download",
+    deal,
+    expectedAddress: deal.buyerAddress,
+    providedAddress: buyerParam,
+    signature: buyerSig,
+    nonce,
+    timestampRaw
+  });
+  if (!auth.ok) {
+    return c.json({ success: false, error: auth.error, message: auth.message }, auth.status);
   }
 
   let payload = deal.encryptedDeliverable;
@@ -1132,6 +1306,7 @@ safepayRouter.get("/deals/:dealId/download", async (c) => {
   }
 
   c.header("Content-Type", deal.deliverableMimeType || "application/octet-stream");
+  c.header("Cache-Control", "private, no-store");
   c.header(
     "Content-Disposition",
     `attachment; filename="${deal.deliverableFilename || `safepay-${deal.id}.dat`}"`
@@ -1156,6 +1331,28 @@ safepayRouter.post("/deals/:dealId/demo-lock", async (c) => {
 
   if (!deal) {
     return c.json({ success: false, error: "DEAL_NOT_FOUND" }, 404);
+  }
+
+  if (deal.status !== "CREATED") {
+    return c.json(
+      {
+        success: false,
+        error: "INVALID_DEAL_STATE",
+        message: `Sandbox demo-lock can only be used on CREATED deals (current: ${deal.status})`
+      },
+      400
+    );
+  }
+
+  if (c.env?.ENVIRONMENT === "production" && deal.chainId === 8453) {
+    return c.json(
+      {
+        success: false,
+        error: "DEMO_LOCK_DISABLED_ON_MAINNET",
+        message: "Sandbox demo-lock is disabled on Base mainnet in production; use Base Sepolia (84532) or real EIP-3009 wallet signing."
+      },
+      403
+    );
   }
 
   const sandboxAccount = privateKeyToAccount(DEFAULT_ARBITER_KEY);

@@ -11,6 +11,7 @@ import {
 } from "@nullclear/shared";
 import { app } from "../src/index.js";
 import { getArbiterStore } from "../src/env.js";
+import { buildSafePayActionMessage } from "../src/routes/safepay.js";
 
 const buyerAccount = privateKeyToAccount(
   "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
@@ -422,12 +423,32 @@ describe("NullClear SafePay (nullclear.com) End-to-End Test Suite", () => {
     });
     expect(isReceiptValid).toBe(true);
 
-    // 3C: Buyer downloads unredacted deliverable now that status is SETTLED
-    const downloadRes = await app.fetch(
+    // 3C: Unsigned download must be rejected (401), valid buyer-signed download succeeds (200)
+    const unsignedDownloadRes = await app.fetch(
       new Request(`http://nullclear.com/api/safepay/deals/${dealId}/download?buyer=${buyerAccount.address}`),
       testEnv
     );
+    expect(unsignedDownloadRes.status).toBe(401);
+
+    const dlNonce = "dl-nonce-1";
+    const dlTs = Math.floor(Date.now() / 1000);
+    const dlSig = await buyerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "download",
+        dealId,
+        chainId: 8453,
+        nonce: dlNonce,
+        timestamp: dlTs
+      })
+    });
+    const downloadRes = await app.fetch(
+      new Request(
+        `http://nullclear.com/api/safepay/deals/${dealId}/download?buyer=${buyerAccount.address}&nonce=${dlNonce}&timestamp=${dlTs}&signature=${encodeURIComponent(dlSig)}`
+      ),
+      testEnv
+    );
     expect(downloadRes.status).toBe(200);
+    expect(downloadRes.headers.get("Cache-Control")).toContain("no-store");
     const downloadedData = await downloadRes.json();
     expect(downloadedData).toEqual(validDataset);
   });
@@ -496,13 +517,38 @@ describe("NullClear SafePay (nullclear.com) End-to-End Test Suite", () => {
     );
     expect(failArchiveRes.status).toBe(422);
 
-    // Buyer voids the deal -> shreds signatures and charges $0
+    // Unauthenticated void with spoofed buyerAddress must be rejected (401)
+    const unauthVoidRes = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buyerAddress: buyerAccount.address })
+      }),
+      testEnv
+    );
+    expect(unauthVoidRes.status).toBe(401);
+
+    // Buyer signs void attestation -> shreds signatures and charges $0
+    const voidNonce = "void-nonce-1";
+    const voidTs = Math.floor(Date.now() / 1000);
+    const voidSig = await buyerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "void",
+        dealId,
+        chainId: 84532,
+        nonce: voidNonce,
+        timestamp: voidTs
+      })
+    });
     const voidRes = await app.fetch(
       new Request(`http://nullclear.com/api/safepay/deals/${dealId}/void`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          buyerAddress: buyerAccount.address
+          buyerAddress: buyerAccount.address,
+          signature: voidSig,
+          nonce: voidNonce,
+          timestamp: voidTs
         })
       }),
       testEnv
@@ -540,5 +586,227 @@ describe("NullClear SafePay (nullclear.com) End-to-End Test Suite", () => {
     expect(robotsRes.status).toBe(200);
     const robotsTxt = await robotsRes.text();
     expect(robotsTxt).toContain("Sitemap: https://nullclear.com/sitemap.xml");
+  });
+
+  it("6. Enforces buyer-signed attestations on /approve, /void, /download and locks down /demo-lock", async () => {
+    const createRes = await app.fetch(
+      new Request("http://nullclear.com/api/safepay/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Security Auth Regression Deal",
+          sellerAddress: sellerAccount.address,
+          chainId: 8453,
+          amountAtomic: "25000000",
+          feePayer: "seller",
+          verificationMode: "OPTIMISTIC_PREVIEW",
+          verificationSpec: { autoSettleOnPass: false }
+        })
+      }),
+      testEnv
+    );
+    const { dealId } = (await createRes.json()) as any;
+
+    // Prod mainnet /demo-lock must be rejected (403)
+    const prodDemoLockRes = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/demo-lock`, { method: "POST" }),
+      { ...testEnv, ENVIRONMENT: "production" }
+    );
+    expect(prodDemoLockRes.status).toBe(403);
+
+    const sellerSig = await createSignedEIP3009Payload({
+      to: sellerAccount.address,
+      valueAtomic: "24500000",
+      chainId: 8453
+    });
+    const feeSig = await createSignedEIP3009Payload({
+      to: SAFEPAY_TREASURY_ADDRESS,
+      valueAtomic: "500000",
+      chainId: 8453
+    });
+    const lockRes = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/lock`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAddress: buyerAccount.address,
+          sellerSignaturePayload: sellerSig,
+          feeSignaturePayload: feeSig
+        })
+      }),
+      testEnv
+    );
+    expect(lockRes.status).toBe(200);
+
+    // /demo-lock cannot overwrite an already-funded deal (400)
+    const overwriteDemoLockRes = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/demo-lock`, { method: "POST" }),
+      testEnv
+    );
+    expect(overwriteDemoLockRes.status).toBe(400);
+
+    // /approve must REJECT FUNDED_LOCKED state even with a valid buyer signature (400)
+    const nowTs = Math.floor(Date.now() / 1000);
+    const approveSigLocked = await buyerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "approve",
+        dealId,
+        chainId: 8453,
+        nonce: "early-approve",
+        timestamp: nowTs
+      })
+    });
+    const earlyApproveRes = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAddress: buyerAccount.address,
+          signature: approveSigLocked,
+          nonce: "early-approve",
+          timestamp: nowTs
+        })
+      }),
+      testEnv
+    );
+    expect(earlyApproveRes.status).toBe(400);
+
+    // Spoofed mutualCancel: true on /void without signatures must be rejected (401)
+    const spoofMutualVoid = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mutualCancel: true })
+      }),
+      testEnv
+    );
+    expect(spoofMutualVoid.status).toBe(401);
+
+    // Seller delivers valid archive -> DELIVERED_AWAITING_APPROVAL (optimistic mode)
+    const deliverRes = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/deliver`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sellerAddress: sellerAccount.address,
+          content: JSON.stringify({ "report.pdf": "verified-report-content-12345" })
+        })
+      }),
+      testEnv
+    );
+    expect(deliverRes.status).toBe(200);
+    const deliverJson = (await deliverRes.json()) as any;
+    expect(deliverJson.status).toBe("DELIVERED_AWAITING_APPROVAL");
+
+    // Unauthenticated /approve rejected (401)
+    const unauthApprove = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/approve`, { method: "POST" }),
+      testEnv
+    );
+    expect(unauthApprove.status).toBe(401);
+
+    // Seller attempting to sign /approve rejected (403)
+    const sellerApproveSig = await sellerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "approve",
+        dealId,
+        chainId: 8453,
+        nonce: "seller-hijack",
+        timestamp: nowTs
+      })
+    });
+    const sellerApprove = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAddress: buyerAccount.address,
+          signature: sellerApproveSig,
+          nonce: "seller-hijack",
+          timestamp: nowTs
+        })
+      }),
+      testEnv
+    );
+    expect(sellerApprove.status).toBe(403);
+
+    // Stale timestamp (>5 min old) rejected (401)
+    const staleTs = nowTs - 600;
+    const staleSig = await buyerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "approve",
+        dealId,
+        chainId: 8453,
+        nonce: "stale-nonce",
+        timestamp: staleTs
+      })
+    });
+    const staleApprove = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAddress: buyerAccount.address,
+          signature: staleSig,
+          nonce: "stale-nonce",
+          timestamp: staleTs
+        })
+      }),
+      testEnv
+    );
+    expect(staleApprove.status).toBe(401);
+
+    // Cross-action signature (signed for "void", replayed to "approve") rejected (403)
+    const crossActionSig = await buyerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "void",
+        dealId,
+        chainId: 8453,
+        nonce: "cross-action",
+        timestamp: nowTs
+      })
+    });
+    const crossActionApprove = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAddress: buyerAccount.address,
+          signature: crossActionSig,
+          nonce: "cross-action",
+          timestamp: nowTs
+        })
+      }),
+      testEnv
+    );
+    expect(crossActionApprove.status).toBe(403);
+
+    // Valid buyer-signed /approve succeeds and settles (200)
+    const validApproveSig = await buyerAccount.signMessage({
+      message: buildSafePayActionMessage({
+        action: "approve",
+        dealId,
+        chainId: 8453,
+        nonce: "valid-approve",
+        timestamp: nowTs
+      })
+    });
+    const validApprove = await app.fetch(
+      new Request(`http://nullclear.com/api/safepay/deals/${dealId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAddress: buyerAccount.address,
+          signature: validApproveSig,
+          nonce: "valid-approve",
+          timestamp: nowTs
+        })
+      }),
+      testEnv
+    );
+    expect(validApprove.status).toBe(200);
+    const approveJson = (await validApprove.json()) as any;
+    expect(approveJson.settled).toBe(true);
+    expect(approveJson.status).toBe("SETTLED");
   });
 });

@@ -448,7 +448,28 @@ export function renderSafePayDealRoomHtml(dealId: string): string {
           fLink.href = explorer + "/tx/" + d.feeTxHash;
           fLink.textContent = (d.feeTxHash || "").slice(0, 18) + "... â†—";
           document.getElementById("receiptSha256").textContent = (d.deliverableSha256 || "").slice(0, 24) + "...";
-          document.getElementById("downloadDeliverableBtn").href = "/api/safepay/deals/" + dealId + "/download?buyer=" + encodeURIComponent(d.buyerAddress || "");
+          const dlBtn = document.getElementById("downloadDeliverableBtn");
+          dlBtn.href = "#";
+          dlBtn.onclick = async (ev) => {
+            ev.preventDefault();
+            if (!window.ethereum) {
+              alert("Connect your buyer wallet (MetaMask / Coinbase Wallet) to sign the download attestation.");
+              return;
+            }
+            try {
+              const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+              const signer = accounts && accounts[0];
+              if (!signer) return;
+              const nonce = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+              const timestamp = Math.floor(Date.now() / 1000);
+              const msg = "NullClear SafePay DOWNLOAD\\nDeal: " + dealId + "\\nChain: " + d.chainId + "\\nNonce: " + nonce + "\\nTimestamp: " + timestamp;
+              const signature = await window.ethereum.request({ method: "personal_sign", params: [msg, signer] });
+              const url = "/api/safepay/deals/" + dealId + "/download?buyer=" + encodeURIComponent(signer) + "&nonce=" + encodeURIComponent(nonce) + "&timestamp=" + timestamp + "&signature=" + encodeURIComponent(signature);
+              window.location.href = url;
+            } catch (err) {
+              alert("Download signing failed: " + (err && err.message ? err.message : err));
+            }
+          };
         }
       };
 
@@ -646,17 +667,40 @@ export function renderSafePayDealRoomHtml(dealId: string): string {
         await loadDeal();
       });
 
-      // Void Deal
+      // Void Deal (requires signed buyer attestation unless expired)
       document.getElementById("voidDealBtn").addEventListener("click", async () => {
+        const consoleEl = document.getElementById("arbiterConsole");
+        let payload = {};
+        if (currentDeal && Math.floor(Date.now() / 1000) <= currentDeal.expiresAt) {
+          if (!window.ethereum) {
+            consoleEl.textContent = "[AUTH] Connect the buyer wallet to sign a void attestation before expiration.";
+            return;
+          }
+          try {
+            const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+            const signer = accounts && accounts[0];
+            if (!signer) return;
+            const nonce = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+            const timestamp = Math.floor(Date.now() / 1000);
+            const msg = "NullClear SafePay VOID\\nDeal: " + dealId + "\\nChain: " + currentDeal.chainId + "\\nNonce: " + nonce + "\\nTimestamp: " + timestamp;
+            const signature = await window.ethereum.request({ method: "personal_sign", params: [msg, signer] });
+            payload = { buyerAddress: signer, signature, nonce, timestamp };
+          } catch (err) {
+            consoleEl.textContent = "[VOID CANCELLED] Signing failed: " + (err && err.message ? err.message : err);
+            return;
+          }
+        }
         const res = await fetch("/api/safepay/deals/" + dealId + "/void", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mutualCancel: true })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (data.success) {
-          document.getElementById("arbiterConsole").textContent = "[VOIDED] EIP-3009 signatures cryptographically shredded in edge memory. $0.00 charged.";
+          consoleEl.textContent = "[VOIDED] EIP-3009 signatures cryptographically shredded in edge memory. $0.00 charged.";
           await loadDeal();
+        } else {
+          consoleEl.textContent = "[VOID DENIED] " + (data.message || data.error);
         }
       });
 
