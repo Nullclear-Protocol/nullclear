@@ -29,6 +29,7 @@ import {
   type DecodedNestedCall,
   type SimulatedAssetDiff
 } from "./forensics-evm-deep.js";
+import { isKnownScamAddress } from "./threat-intel.js";
 
 export {
   EVM_CHAIN_METADATA,
@@ -1552,7 +1553,7 @@ export async function scanTokenForensics(
     oracleConsensus.name ||
     (isContract ? "On-Chain Smart Contract" : "Externally Owned Account (EOA)");
 
-  const isHoneypot = anchor ? false : oracleConsensus.isHoneypot;
+  let isHoneypot = anchor ? false : oracleConsensus.isHoneypot;
   const buyTaxPercent = anchor ? anchor.buyTaxPercent : oracleConsensus.buyTaxPercent;
   const sellTaxPercent = anchor ? anchor.sellTaxPercent : oracleConsensus.sellTaxPercent;
   const liquidityUsd =
@@ -1583,7 +1584,31 @@ export async function scanTokenForensics(
   const hasDelegateCall = isProxy ? true : Boolean(disasm?.hasDelegateCall);
   const functionSelectorsCount =
     disasm && disasm.selectors.length > 0 ? disasm.selectors.length : anchor ? 42 : isContract ? 14 : 0;
-  const dangerousSelectorsFound = anchor ? [] : disasm?.dangerousSelectorsFound || [];
+  const dangerousSelectorsFound = anchor ? [] : [...(disasm?.dangerousSelectorsFound || [])];
+
+  // Cross-check against live ScamSniffer drainer address feed (in-isolate Set backed by KV, <0.1ms)
+  const [targetIsScam, ownerIsScam, implIsScam] = anchor
+    ? [false, false, false]
+    : await Promise.all([
+        isKnownScamAddress(normAddress, env),
+        isKnownScamAddress(ownerAddress, env),
+        isKnownScamAddress(implementationAddress, env)
+      ]);
+  const scamSnifferHit = targetIsScam || ownerIsScam || implIsScam;
+  if (scamSnifferHit) {
+    isHoneypot = true;
+    const hitLabel = targetIsScam
+      ? "SCAMSNIFFER_DRAINER_ADDRESS"
+      : ownerIsScam
+        ? "SCAMSNIFFER_DRAINER_OWNER"
+        : "SCAMSNIFFER_DRAINER_IMPLEMENTATION";
+    if (!dangerousSelectorsFound.includes(hitLabel)) {
+      dangerousSelectorsFound.unshift(hitLabel);
+    }
+    if (!oracleConsensus.sourcesAgreed.includes("scamsniffer")) {
+      oracleConsensus.sourcesAgreed.push("scamsniffer");
+    }
+  }
 
   // Compute deterministic forensic score (0 - 100)
   let score = anchor?.score ?? (isContract ? 90 : 55);
@@ -2568,18 +2593,23 @@ export async function simulateTransactionPreflight(
     (d) => d?.isDangerousApproval || d?.securityFlags.isDangerousSelector
   );
 
-  // Also check assetDiffs emitted during eth_simulateV1 for unverified unlimited approvals
+  // Also check assetDiffs emitted during eth_simulateV1 for unverified unlimited approvals or ScamSniffer drainers
   const diffHasDrainerApproval = simOutcome.assetDiffs.some(
     (diff) =>
       (diff.type === "ERC20_APPROVAL" || diff.type === "ERC721_APPROVAL_FOR_ALL") &&
       diff.isUnlimited &&
       !lookupVerifiedSpender(diff.toOrSpender, evmChain)
   );
+  const simScamTargets = await Promise.all([
+    isKnownScamAddress(primary.to, env),
+    ...simOutcome.assetDiffs.map((diff) => isKnownScamAddress(diff.toOrSpender, env))
+  ]);
+  const simTouchesScamDrainer = simScamTargets.some(Boolean);
 
   let recommendedAgentAction: RecommendedAgentAction = "EXECUTE_SAFE";
   if (simOutcome.willRevert) {
     recommendedAgentAction = "ABORT_WILL_REVERT";
-  } else if (anyAbortsDrainer || diffHasDrainerApproval) {
+  } else if (anyAbortsDrainer || diffHasDrainerApproval || simTouchesScamDrainer) {
     recommendedAgentAction = "ABORT_DRAINER_APPROVAL";
   } else if (anyApprovalOrDanger) {
     recommendedAgentAction = "CAUTION_HIGH_RISK";
@@ -2605,7 +2635,9 @@ export async function simulateTransactionPreflight(
         decodedCall?.signature || "raw call"
       }) WILL REVERT on-chain (${revertReason}). Recommended action: ABORT_WILL_REVERT.`
     : recommendedAgentAction === "ABORT_DRAINER_APPROVAL"
-      ? `PRE-FLIGHT WARNING (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}): Call to ${primary.to} succeeds (${simOutcome.estimatedGas} gas) but grants UNLIMITED approval to unverified spender.${diffsNote} Action: ABORT_DRAINER_APPROVAL.`
+      ? simTouchesScamDrainer && !anyAbortsDrainer && !diffHasDrainerApproval
+        ? `PRE-FLIGHT WARNING (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}): Call to ${primary.to} interacts with a known ScamSniffer drainer address.${diffsNote} Action: ABORT_DRAINER_APPROVAL.`
+        : `PRE-FLIGHT WARNING (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}): Call to ${primary.to} succeeds (${simOutcome.estimatedGas} gas) but grants UNLIMITED approval to unverified spender${simTouchesScamDrainer ? " and touches a known ScamSniffer drainer address" : ""}.${diffsNote} Action: ABORT_DRAINER_APPROVAL.`
       : `PRE-FLIGHT SIMULATION PASSED (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}, ${simOutcome.simulationMode}): ${callsList.length} call(s) to ${primary.to} (${
           decodedCall?.signature || "transfer/call"
         }) succeeded with ${simOutcome.estimatedGas.toLocaleString()} gas.${diffsNote} Safe to execute.`;
@@ -2615,7 +2647,7 @@ export async function simulateTransactionPreflight(
     recommendedAgentAction,
     willRevert: simOutcome.willRevert,
     revertReason,
-    isDangerousApproval: anyApprovalOrDanger || diffHasDrainerApproval,
+    isDangerousApproval: anyApprovalOrDanger || diffHasDrainerApproval || simTouchesScamDrainer,
     estimatedGas: simOutcome.estimatedGas,
     simulationMode: simOutcome.simulationMode,
     bundleLength: callsList.length,

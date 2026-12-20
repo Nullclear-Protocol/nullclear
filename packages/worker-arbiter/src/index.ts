@@ -33,6 +33,7 @@ import { buildNullClearMetadata } from "./middleware/free-tier.js";
 import { runEcosystemCrawlAndAudit } from "./services/ecosystem-crawler.js";
 import { syncBaseEip3009Logs } from "./services/base-eip3009-indexer.js";
 import { runTrendingTokenCronScan } from "./services/forensics-engine.js";
+import { syncThreatIntelFeed } from "./services/threat-intel.js";
 
 declare const process: any;
 
@@ -283,7 +284,8 @@ export async function scheduled(
     runEcosystemCrawlAndAudit(env),
     syncBaseEip3009Logs(env),
     runPolymarketLiveFeedCron(env),
-    runPolymarketWhaleDiscoveryCron(env)
+    runPolymarketWhaleDiscoveryCron(env),
+    syncThreatIntelFeed(env)
   ]);
   if (ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(task);

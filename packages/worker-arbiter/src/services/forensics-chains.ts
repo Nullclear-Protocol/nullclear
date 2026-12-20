@@ -320,17 +320,30 @@ export async function fetchWithTimeout(
 async function trySingleJsonRpc<T = any>(
   rpcUrl: string,
   bodyStr: string,
-  timeoutMs: number
+  timeoutMs: number,
+  externalSignal?: AbortSignal
 ): Promise<{ data: T; rpcUrl: string }> {
-  const res = await fetchWithTimeout(
-    rpcUrl,
-    {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      throw new Error("Aborted");
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(rpcUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: bodyStr
-    },
-    timeoutMs
-  );
+      body: bodyStr,
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json: any = await res.json();
   if (!json) throw new Error("Empty JSON-RPC response");
@@ -350,29 +363,86 @@ async function trySingleJsonRpc<T = any>(
 }
 
 /**
- * Executes a JSON-RPC payload with fast primary attempt + parallel fallback racing.
- * Keeps worst-case multi-RPC latency bounded well under 3s while surviving HTTP 429/5xx.
+ * Executes a JSON-RPC payload with hedged racing:
+ * - Sends to primary immediately (0% extra RPC burn when primary answers within hedgeDelayMs).
+ * - After 350ms (or immediately on primary error), races secondary fallback in parallel.
+ * - Cancels losing in-flight fetches via AbortController so zero dangling sockets leak on Workers.
  */
 export async function postJsonRpcWithFailover<T = any>(
   rpcUrls: string[],
   payload: unknown,
-  timeoutMs = 2400
+  timeoutMs = 2400,
+  hedgeDelayMs = 350
 ): Promise<{ data: T; rpcUrl: string } | null> {
   if (rpcUrls.length === 0) return null;
   const bodyStr = JSON.stringify(payload);
   const perAttemptMs = Math.min(timeoutMs, 1500);
 
-  try {
-    return await trySingleJsonRpc<T>(rpcUrls[0], bodyStr, perAttemptMs);
-  } catch {
-    const fallbacks = rpcUrls.slice(1);
-    if (fallbacks.length === 0) return null;
+  if (rpcUrls.length === 1) {
     try {
-      return await Promise.any(
-        fallbacks.map((u) => trySingleJsonRpc<T>(u, bodyStr, perAttemptMs))
-      );
+      return await trySingleJsonRpc<T>(rpcUrls[0], bodyStr, perAttemptMs);
     } catch {
       return null;
     }
+  }
+
+  const hedgeController = new AbortController();
+  let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+  let primaryFailed = false;
+  let settled = false;
+
+  const primaryPromise = trySingleJsonRpc<T>(
+    rpcUrls[0],
+    bodyStr,
+    perAttemptMs,
+    hedgeController.signal
+  ).then(
+    (res) => {
+      settled = true;
+      if (hedgeTimer) clearTimeout(hedgeTimer);
+      hedgeController.abort();
+      return res;
+    },
+    (err) => {
+      primaryFailed = true;
+      throw err;
+    }
+  );
+
+  const secondaryUrls = rpcUrls.slice(1, 3);
+  let secondaryStarted = false;
+  const secondaryPromise = new Promise<{ data: T; rpcUrl: string }>((resolve, reject) => {
+    const startFallbacks = () => {
+      if (settled || secondaryStarted) return;
+      secondaryStarted = true;
+      Promise.any(
+        secondaryUrls.map((u) => trySingleJsonRpc<T>(u, bodyStr, perAttemptMs, hedgeController.signal))
+      ).then(
+        (res) => {
+          settled = true;
+          hedgeController.abort();
+          resolve(res);
+        },
+        (err) => reject(err)
+      );
+    };
+
+    hedgeTimer = setTimeout(startFallbacks, Math.max(0, hedgeDelayMs));
+    primaryPromise.catch(() => {
+      if (hedgeTimer) {
+        clearTimeout(hedgeTimer);
+        hedgeTimer = null;
+      }
+      if (!settled && primaryFailed) startFallbacks();
+    });
+  });
+
+  try {
+    return await Promise.any([primaryPromise, secondaryPromise]);
+  } catch {
+    return null;
+  } finally {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
+    hedgeController.abort();
   }
 }
