@@ -28,6 +28,16 @@ import {
   buildWwwAuthenticateX402Header,
   isHumanBrowserRequest
 } from "../utils/x402-headers.js";
+import { DEV_FONTS_HEAD, DEV_SHELL_CSS, renderDevFooter, renderDevHeader } from "../ui/dev-shell.js";
+import {
+  CANONICAL_DEV_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "../ui/seo.js";
 import { getBazaarResourceMetadata, parseAtomicBigInt } from "./bazaar-metadata.js";
 import { attachReceiptHeader } from "./receipt.js";
 
@@ -1031,64 +1041,155 @@ curl.exe -H "Authorization: Bearer ${claim.apiKey}" "https://api.nullclear.dev/v
   );
 });
 
-export function renderBuyPassHtmlPage(selectedTierParam?: string, cardCheckoutEnabled = false): string {
+const BUY_PASS_FAQS: FaqItem[] = [
+  {
+    question: "How fast is Prepaid Pass authentication compared to per-call x402?",
+    answer:
+      "Prepaid Passes authenticate via Cloudflare KV in under 5ms using an Authorization: Bearer nc_live_... header, avoiding per-call EIP-3009 facilitator settlement latency."
+  },
+  {
+    question: "Do Guarded JSON-RPC read calls consume credits?",
+    answer:
+      "No. Read-only JSON-RPC methods such as eth_call, eth_getBalance, and eth_blockNumber pass through /rpc/:chain/:apiKey at 0 credits. Only write broadcasts and security checks consume credits."
+  },
+  {
+    question: "Can I pay with Base USDC or card?",
+    answer:
+      "Yes. You can mint Micro ($1 / 300 credits), Starter ($5 / 2,000), Pro ($25 / 15,000), or Scale ($100 / 100,000) passes directly with Base USDC via EIP-3009 or request an enterprise invoice via ops@nullclear.dev."
+  }
+];
+
+export function renderBuyPassHtmlPage(
+  selectedTierParam?: string,
+  cardCheckoutEnabled = false,
+  noindex = false
+): string {
   const initialTier = normalizePassTier(selectedTierParam);
   const tiersJson = JSON.stringify(PASS_TIERS);
   const cardTiersJson = JSON.stringify(CARD_CHECKOUT_TIERS);
+  const title = "Buy Prepaid API Pass ($1-$100 USDC) | NullClear";
+  const description =
+    "Mint an instant nc_live API key via Base USDC or card checkout. Under 5ms KV auth, Guarded JSON-RPC, Policy Co-Signer, and Watchtower access.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Product",
+        name: "NullClear Prepaid API Pass",
+        description,
+        url: `${CANONICAL_DEV_ORIGIN}/buy-pass`,
+        brand: { "@id": `${CANONICAL_DEV_ORIGIN}/#organization` },
+        offers: [
+          { "@type": "Offer", name: "Micro Pass (300 credits)", price: "1.00", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Starter Pass (2,000 credits)", price: "5.00", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Pro Pass (15,000 credits)", price: "25.00", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Scale Pass (100,000 credits)", price: "100.00", priceCurrency: "USD" }
+        ]
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Dev", url: `${CANONICAL_DEV_ORIGIN}/` },
+        { name: "Prepaid Passes", url: `${CANONICAL_DEV_ORIGIN}/buy-pass` }
+      ]),
+      buildFaqSchema(BUY_PASS_FAQS)
+    ]
+  };
   const cardButtonsHtml = cardCheckoutEnabled
     ? `
-        <button class="btn" id="cardBtn" onclick="startCardCheckout('starter')">💳 Card — $5 Starter (2k)</button>
-        <button class="btn" onclick="startCardCheckout('builder')">💳 $20 Builder (10k)</button>
-        <button class="btn" onclick="startCardCheckout('pro')">💳 $100 Pro (60k)</button>`
+        <button class="btn btn-secondary" id="cardBtn" onclick="startCardCheckout('starter')">Card $5 Starter (2k)</button>
+        <button class="btn btn-secondary" onclick="startCardCheckout('builder')">Card $20 Builder (10k)</button>
+        <button class="btn btn-secondary" onclick="startCardCheckout('pro')">Card $100 Pro (60k)</button>`
     : "";
   return `<!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Buy NullClear Prepaid API Pass — Base USDC${cardCheckoutEnabled ? " &amp; Card Checkout" : ""}</title>
-  <meta name="description" content="Mint an instant NullClear Prepaid API Pass (300 to 100,000 credits) via Base USDC EIP-3009${cardCheckoutEnabled ? " or Card Checkout" : " Wallet Connect or enterprise invoice"}." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_DEV_ORIGIN}/buy-pass`,
+    robots: noindex ? "noindex, follow" : undefined,
+    jsonLd
+  })}
+  ${DEV_FONTS_HEAD}
   <style>
-    :root { --bg: #07090E; --surface: #0C1018; --surface-2: #111827; --border: rgba(255,255,255,0.1); --emerald: #10B981; --cyan: #38BDF8; --text: #F8FAFC; --muted: #94A3B8; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; padding: 28px 16px 64px; line-height: 1.55; }
-    .container { max-width: 960px; margin: 0 auto; }
-    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; margin-bottom: 18px; }
+    ${DEV_SHELL_CSS}
     .tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
-    .tier { cursor: pointer; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; transition: all 0.15s; text-align: left; color: var(--text); }
-    .tier.active { border-color: var(--emerald); background: rgba(16,185,129,0.1); }
-    .btn { cursor: pointer; padding: 11px 18px; border-radius: 8px; border: 1px solid var(--border); background: #161F30; color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
-    .btn-primary { background: var(--emerald); color: #04130D; border-color: var(--emerald); }
-    pre { background: #05070B; border: 1px solid var(--border); border-radius: 8px; padding: 14px; color: #7DD3FC; overflow-x: auto; font-size: 12.5px; margin-top: 12px; }
+    .tier { cursor: pointer; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; transition: all 0.15s; text-align: left; color: var(--text); }
+    .tier.active { border-color: var(--safe); background: var(--safe-bg); }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
-      <div>
-        <span class="mono" style="color:var(--emerald);font-size:12px;font-weight:700;">NULLCLEAR FIREWALL PRO SUITE &bull; BASE USDC (CHAIN 8453)${cardCheckoutEnabled ? " &amp; CARD CHECKOUT" : ""}</span>
-        <h1 style="font-size:30px;font-weight:800;margin-top:4px;">Mint an Instant Prepaid API Pass</h1>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="/firewall" class="btn">🛡️ Firewall Sandbox</a>
-        <a href="/x402" class="btn">🔐 x402 Gateway</a>
-        <a href="/" class="btn">⚡ Developer Portal</a>
-      </div>
-    </div>
+  ${renderDevHeader("home")}
 
-    <div class="card">
-      <p style="color:var(--muted);font-size:14px;">
-        Choose a pass tier to mint an instant <code class="mono">Authorization: Bearer nc_live_...</code> key with &lt;5ms KV auth, Guarded JSON-RPC (<code class="mono">/rpc/:chain/:key</code>), Policy Co-Signer, and Watchtower access.
+  <main class="container" style="padding-top:36px;">
+    <section style="padding-bottom:28px;border-bottom:1px solid var(--border);">
+      <div class="eyebrow">NULLCLEAR FIREWALL PRO SUITE &middot; BASE USDC (CHAIN 8453)${cardCheckoutEnabled ? " &amp; CARD CHECKOUT" : ""}</div>
+      <h1 class="h1" style="margin-top:8px;">Mint an Instant Prepaid API Pass</h1>
+      <p class="lead" style="margin-top:10px;max-width:740px;">
+        Choose a pass tier to mint an instant <code>Authorization: Bearer nc_live_...</code> key with &lt;5ms KV auth, Guarded JSON-RPC (<code>/rpc/:chain/:key</code>), Policy Co-Signer, and Watchtower access.
       </p>
-      <div class="tiers" id="tierGrid"></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
-        <button class="btn btn-primary" id="walletBtn" onclick="connectAndBuy()">🦊 Connect Web3 Wallet &amp; Sign Base USDC</button>${cardButtonsHtml}
-        <a class="btn" href="mailto:ops@nullclear.dev?subject=NullClear%20Prepaid%20Pass%20Enterprise%20Invoice">✉️ Enterprise Invoice (ops@nullclear.dev)</a>
+    </section>
+
+    ${renderPageJumpNav([
+      { id: "tiers", label: "Pass Tiers" },
+      { id: "features", label: "Included Rails" },
+      { id: "api-usage", label: "Bearer Usage" },
+      { id: "faq", label: "FAQ" }
+    ])}
+
+    <section id="tiers" class="section scroll-mt-24">
+      <div class="card">
+        <h2 class="h2" style="margin-bottom:6px;">Select Pass Tier &amp; Mint Key</h2>
+        <p class="muted" style="font-size:13.5px;">Pay once in Base USDC via EIP-3009 with zero recurring subscription lock-in.</p>
+        <div class="tiers" id="tierGrid"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+          <button class="btn btn-primary" id="walletBtn" onclick="connectAndBuy()">Connect Web3 Wallet &amp; Sign Base USDC</button>${cardButtonsHtml}
+          <a class="btn btn-secondary" href="mailto:ops@nullclear.dev?subject=NullClear%20Prepaid%20Pass%20Enterprise%20Invoice">Enterprise Invoice (ops@nullclear.dev)</a>
+        </div>
+        <pre id="out" class="code-block" style="margin-top:14px;">// Select a tier for instant Base USDC EIP-3009 minting, or use POST /v1/pass/buy with an x402 PAYMENT-SIGNATURE header</pre>
       </div>
-      <pre id="out">// Select a tier for instant Base USDC EIP-3009 minting, or use POST /v1/pass/buy with an x402 PAYMENT-SIGNATURE header</pre>
-    </div>
-  </div>
+    </section>
+
+    <section id="features" class="section scroll-mt-24">
+      <div class="eyebrow">INCLUDED RAILS</div>
+      <h2 class="h2" style="margin-top:8px;margin-bottom:16px;">Every Pass Unlocks the Full Firewall Pro Suite</h2>
+      <div class="tiers">
+        <div class="card">
+          <h3 class="h3">Guarded JSON-RPC</h3>
+          <p class="muted" style="font-size:13px;margin-top:6px;">0-credit reads and automatic pre-flight blocks on drainers, honeypots, and reverts at <code>/rpc/:chain/:key</code>.</p>
+        </div>
+        <div class="card">
+          <h3 class="h3">EIP-712 Policy Co-Signer</h3>
+          <p class="muted" style="font-size:13px;margin-top:6px;">Enforce spend caps and token security invariants before signing via <code>POST /v1/policy/cosign</code>.</p>
+        </div>
+        <div class="card">
+          <h3 class="h3">30-Day Watchtower</h3>
+          <p class="muted" style="font-size:13px;margin-top:6px;">Continuous cron monitoring for proxy upgrades, sell-tax spikes, LP pulls, and mint hooks.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="api-usage" class="section scroll-mt-24">
+      <div class="card">
+        <div class="eyebrow">BEARER USAGE</div>
+        <h2 class="h2" style="margin-top:8px;">Authenticate Requests &amp; Export Usage</h2>
+        <pre class="code-block" style="margin-top:12px;"># 1. Pre-Sign Guard with Prepaid Pass
+curl -s -X POST https://api.nullclear.dev/v1/guard \
+  -H "Authorization: Bearer nc_live_..." \
+  -H "X-Agent-Label: trading-bot-01" \
+  -H "Content-Type: application/json" \
+  -d '{"chain":"base","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x..."}'
+
+# 2. Export CSV/JSON ledger at 0 credits
+curl -s -H "Authorization: Bearer nc_live_..." "https://api.nullclear.dev/v1/pass/export?format=csv"</pre>
+      </div>
+    </section>
+
+    ${renderFaqSection(BUY_PASS_FAQS, { eyebrow: "PASS FAQ", heading: "Frequently Asked Questions" })}
+  </main>
+
+  ${renderDevFooter()}
   <script>
     const TIERS = ${tiersJson};
     const CARD_TIERS = ${cardTiersJson};

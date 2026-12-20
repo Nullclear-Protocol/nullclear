@@ -6,18 +6,66 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const PARTNERS_FAQS: FaqItem[] = [
+  {
+    question: "How much does the NullClear Poly Partner Program pay?",
+    answer:
+      "Approved partners earn 50% lifetime USDC revenue share on Polygon or Base: $19.50 per Starter 30d pass, $49.50 per Starter 90d or Pro 30d pass, and $124.50 per Pro 90d pass."
+  },
+  {
+    question: "Does NullClear compete with alert apps or Discord whale bots?",
+    answer:
+      "No. NullClear does not sell push-alert feeds. Your users keep using your alerts for signal discovery and click deep links (?ref=your_handle) to check Copy-Tax and run guarded execution."
+  },
+  {
+    question: "How does attribution and self-referral protection work?",
+    answer:
+      "First-touch ?ref= attribution sets a 90-day cookie and local storage tag, while partner handles are whitelisted and checked against payout wallets to block self-referral abuse."
+  }
+];
 
 export function renderPolyPartnersHtml(): string {
+  const title = "Polymarket Partner Program (50% USDC) | NullClear";
+  const description =
+    "Earn 50% lifetime Polygon or Base USDC rev-share ($19.50-$124.50 per pass) for Polymarket alert apps, Discord bots, and analysts. Zero conflict.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Service",
+        name: "NullClear Poly Partner Program (50% Lifetime USDC Rev-Share)",
+        description,
+        url: `${CANONICAL_COM_ORIGIN}/partners`,
+        provider: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "Partner Program", url: `${CANONICAL_COM_ORIGIN}/partners` }
+      ]),
+      buildFaqSchema(PARTNERS_FAQS)
+    ]
+  };
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Poly Partner Program — 50% Lifetime USDC Rev-Share | NullClear</title>
-  <meta name="description" content="Zero-conflict 50% lifetime Polygon/Base USDC revenue share for Polymarket whale-alert apps, Discord bots, X analysts, and open-source devs." />
-  <meta property="og:title" content="NullClear Poly Partner Program (50% Lifetime USDC) | NullClear" />
-  <meta property="og:description" content="Turn read-only whale alerts and dashboards into recurring USDC income without building execution infrastructure or custodying user funds." />
-  <meta property="og:url" content="https://nullclear.com/partners" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/partners`,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>
     ${POLY_SHELL_CSS}
@@ -47,7 +95,17 @@ export function renderPolyPartnersHtml(): string {
       </div>
     </div>
 
-    <div class="grid-3">
+    ${renderPageJumpNav(
+      [
+        { id: "program", label: "50% USDC Program" },
+        { id: "calculator", label: "Earnings Estimator" },
+        { id: "integration", label: "Deep-Link Preview" },
+        { id: "faq", label: "FAQ" }
+      ],
+      "poly"
+    )}
+
+    <div id="program" class="grid-3 scroll-mt-24">
       <div class="card">
         <div class="pill pill-safe" style="margin-bottom:10px;">ZERO CHANNEL CONFLICT</div>
         <h2 style="font-size:17px;font-weight:700;margin-bottom:6px;">Complementary to Alert Apps</h2>
@@ -73,7 +131,7 @@ export function renderPolyPartnersHtml(): string {
 
     <!-- Interactive Earnings Calculator + Deep Link Preview -->
     <div class="split-2">
-      <div class="card">
+      <div id="calculator" class="card scroll-mt-24">
         <div class="eyebrow">50% LIFETIME REV-SHARE CALCULATOR</div>
         <h2 style="font-size:19px;font-weight:800;margin:4px 0 14px;">Estimate Your Recurring USDC Payout</h2>
 
@@ -105,7 +163,7 @@ export function renderPolyPartnersHtml(): string {
         </div>
       </div>
 
-      <div class="card">
+      <div id="integration" class="card scroll-mt-24">
         <div class="eyebrow">1-LINE INTEGRATION FOR DISCORD, X &amp; GITHUB</div>
         <h2 style="font-size:19px;font-weight:800;margin:4px 0 12px;">Preview Your Partner Deep Links</h2>
         <div style="margin-bottom:12px;">
@@ -120,6 +178,40 @@ export function renderPolyPartnersHtml(): string {
         </div>
       </div>
     </div>
+
+    <section id="ecosystem" class="card scroll-mt-24" style="margin-top:24px;">
+      <div class="eyebrow">ECOSYSTEM &amp; MUTUAL INTEGRATIONS</div>
+      <h2 style="font-size:20px;font-weight:800;margin:4px 0 8px;">Complementary Agent &amp; Polymarket Infrastructure</h2>
+      <p style="color:var(--muted);font-size:14px;margin-bottom:16px;">
+        Independent protocols and telemetry tools that pair cleanly with NullClear's non-custodial pre-sign guardrails.
+      </p>
+      <div class="split-2" style="margin-top:0;">
+        <div class="card-muted">
+          <div style="font-weight:700;font-size:15px;">
+            <a href="https://clobradar.com/" target="_blank" rel="noopener" style="color:var(--emerald);text-decoration:none;">CLOB Radar &mdash; Polymarket Liquidity Rewards, Toxicity &amp; Cross-Venue Telemetry &#8599;</a>
+          </div>
+          <p style="color:var(--muted);font-size:13px;line-height:1.55;margin-top:6px;">
+            Live Polymarket liquidity-reward analytics, 5-level book toxicity metrics, and cross-venue telemetry. Pairs with NullClear's Copy-Tax audits and pre-trade guardrails.
+          </p>
+          <div class="mono" style="font-size:11.5px;margin-top:8px;">
+            <a href="https://clobradar.com/developers/" target="_blank" rel="noopener" style="color:var(--cyan);">CLOB Radar x402 &amp; MCP Docs (Base / Polygon / Solana USDC) &#8599;</a>
+          </div>
+        </div>
+        <div class="card-muted">
+          <div style="font-weight:700;font-size:15px;">
+            <a href="https://arlcoin.io" target="_blank" rel="noopener" style="color:var(--emerald);text-decoration:none;">ARL Protocol &#8599;</a>
+          </div>
+          <p style="color:var(--muted);font-size:13px;line-height:1.55;margin-top:6px;">
+            Verification layer for AI agent work and payments on Base. Staked validators re-check delivered work and sign a verdict anyone can verify; payment follows the proof. Open source, with an MCP server agents can call before money moves.
+          </p>
+          <div class="mono" style="font-size:11.5px;margin-top:8px;">
+            <a href="https://arlcoin.io/mcp" target="_blank" rel="noopener" style="color:var(--cyan);">MCP: https://arlcoin.io/mcp &#8599;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    ${renderFaqSection(PARTNERS_FAQS, { eyebrow: "PARTNER FAQ", heading: "Frequently Asked Questions", variant: "poly" })}
   </main>
 
   ${renderPolyFooter()}
@@ -185,6 +277,8 @@ export function renderPolyPartnerDashboardHtml(report: PartnerDashboardReport): 
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Partner Dashboard: ${escapeHtml(partner.handle)} | NullClear Poly</title>
+  <meta name="robots" content="noindex, follow" />
+  <link rel="canonical" href="https://nullclear.com/partner/${escapeHtml(encodeURIComponent(partner.handle))}" />
   ${POLY_FONTS_HEAD}
   <style>
     ${POLY_SHELL_CSS}

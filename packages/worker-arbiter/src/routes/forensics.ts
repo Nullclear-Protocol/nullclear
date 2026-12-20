@@ -17,6 +17,13 @@ import { attachReceiptHeader } from "./receipt.js";
 import { renderDevFirewallHtml } from "../ui/dev-firewall.js";
 import { renderDevX402Html } from "../ui/dev-x402.js";
 import {
+  CANONICAL_COM_ORIGIN,
+  SHARED_JUMP_NAV_CSS,
+  buildBreadcrumbSchema,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "../ui/seo.js";
+import {
   scanTokenForensics,
   inspectContractAbiAndProxy,
   decodeCalldataOrTx,
@@ -882,46 +889,52 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
   const ogImageUrl = scan.links.ogImageUrl || `https://nullclear.com/og/${scan.chain}/${scan.address}.svg`;
   const badgeMarkdown = `[![NullClear Verdict: ${scan.verdict} (${scan.score}/100)](${ogImageUrl})](${scan.links.webReportUrl})`;
 
-  const jsonLd = JSON.stringify({
+  const pageTitle = `${scan.name} ($${scan.symbol}) Audit: ${scan.verdict} (${scan.score}/100) | NullClear`;
+
+  const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "TechArticle",
-    headline: `${scan.name} ($${scan.symbol}) On-Chain Forensic Security Audit Ã¢â‚¬â€ ${scan.verdict} (${scan.score}/100)`,
-    description: scan.llmDigest,
-    url: scan.links.webReportUrl,
-    image: ogImageUrl,
-    dateModified: scan.provenance.timestampIso,
-    author: {
-      "@type": "Organization",
-      name: "NullClear On-Chain Forensics",
-      url: "https://nullclear.com"
-    },
-    mainEntity: {
-      "@type": "SoftwareApplication",
-      name: `${scan.name} (${scan.symbol}) Smart Contract`,
-      applicationCategory: "BlockchainSmartContract",
-      operatingSystem: `${scan.chain.toUpperCase()} (Chain ID: ${scan.provenance.chainId})`
-    }
-  });
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        headline: `${scan.name} ($${scan.symbol}) On-Chain Forensic Security Audit: ${scan.verdict} (${scan.score}/100)`,
+        description: scan.llmDigest,
+        url: scan.links.webReportUrl,
+        image: ogImageUrl,
+        dateModified: scan.provenance.timestampIso,
+        author: {
+          "@type": "Organization",
+          name: "NullClear On-Chain Forensics",
+          url: CANONICAL_COM_ORIGIN
+        },
+        mainEntity: {
+          "@type": "SoftwareApplication",
+          name: `${scan.name} (${scan.symbol}) Smart Contract`,
+          applicationCategory: "BlockchainSmartContract",
+          operatingSystem: `${scan.chain.toUpperCase()} (Chain ID: ${scan.provenance.chainId})`
+        }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: `${scan.chain.toUpperCase()} Token Audit`, url: scan.links.webReportUrl }
+      ])
+    ]
+  };
 
   return `<!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(scan.name)} ($${escapeHtml(scan.symbol)}) Forensic Audit: ${escapeHtml(scan.verdict)} (${scan.score}/100) | NullClear</title>
-  <meta name="description" content="${escapeHtml(scan.llmDigest)}" />
-  <link rel="canonical" href="${escapeHtml(scan.links.webReportUrl)}" />
-  <link rel="alternate" type="text/markdown" href="${escapeHtml(scan.links.markdownTwinUrl)}" title="Agent Markdown Twin (<300 Tokens)" />
-  <meta property="og:title" content="${escapeHtml(scan.verdict)} (${scan.score}/100) Ã¢â‚¬â€ $${escapeHtml(scan.symbol)} on ${escapeHtml(scan.chain.toUpperCase())} | NullClear Forensics" />
-  <meta property="og:description" content="${escapeHtml(scan.llmDigest)}" />
-  <meta property="og:type" content="article" />
-  <meta property="og:url" content="${escapeHtml(scan.links.webReportUrl)}" />
-  <meta property="og:image" content="${escapeHtml(ogImageUrl)}" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${escapeHtml(scan.verdict)} (${scan.score}/100) Ã¢â‚¬â€ $${escapeHtml(scan.symbol)} Forensic Scorecard" />
-  <meta name="twitter:description" content="${escapeHtml(scan.llmDigest)}" />
-  <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}" />
-  <script type="application/ld+json">${jsonLd}</script>
+  ${renderSeoHeadTags({
+    title: pageTitle,
+    description: scan.llmDigest,
+    canonicalUrl: scan.links.webReportUrl,
+    ogType: "article",
+    ogImage: ogImageUrl,
+    markdownAlternate: scan.links.markdownTwinUrl,
+    jsonLd
+  })}
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     :root {
       --bg: #07090E;
@@ -1064,6 +1077,7 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
       padding: 14px 18px;
       margin-top: 20px;
     }
+    ${SHARED_JUMP_NAV_CSS}
   </style>
 </head>
 <body>
@@ -1078,10 +1092,10 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
         <button type="submit" class="btn btn-emerald">Scan</button>
       </form>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="${escapeHtml(scan.links.markdownTwinUrl)}" class="btn mono" title="View <300-token Markdown Twin">Ã°Å¸â€œâ€ž .MD Twin</a>
-        <a href="https://nullclear.dev/history" class="btn" style="color:var(--emerald);">Ã°Å¸â€œÂ¡ Live History</a>
-        <a href="/x402" class="btn">Ã¢Å¡Â¡ /x402 Gateway</a>
-        <a href="mailto:ops@nullclear.dev" class="btn mono">Ã¢Å“â€°Ã¯Â¸Â ops@nullclear.dev</a>
+        <a href="${escapeHtml(scan.links.markdownTwinUrl)}" class="btn mono" title="View <300-token Markdown Twin">.MD Twin</a>
+        <a href="https://nullclear.dev/history" class="btn" style="color:var(--emerald);">Live History</a>
+        <a href="https://nullclear.dev/x402" class="btn">/x402 Gateway</a>
+        <a href="mailto:ops@nullclear.dev" class="btn mono">ops@nullclear.dev</a>
       </div>
     </div>
   </header>
@@ -1090,22 +1104,28 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
     <!-- 1-Click Agent Integration & Viral Share Bar -->
     <div class="agent-bar">
       <div style="font-size:13px;">
-        <strong style="color:var(--cyan);">Ã°Å¸Â¤â€“ Agent-Ready Forensic Oracle (Zero API Key):</strong>
+        <strong style="color:var(--cyan);">Agent-Ready Forensic Oracle (Zero API Key):</strong>
         <code class="mono" style="margin-left:6px;color:#E2E8F0;">claude mcp add --transport http nullclear https://api.nullclear.dev/mcp</code>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
-        <button class="btn" onclick="copyText('claude mcp add --transport http nullclear https://api.nullclear.dev/mcp', this)">Ã°Å¸â€œâ€¹ Copy Claude MCP Command</button>
-        <button class="btn" onclick="copyRuleSnippet(this)">Ã°Å¸â€œËœ Copy CLAUDE.md / AGENTS.md Rule</button>
-        <a class="btn" href="${escapeHtml(scan.links.xShareIntentUrl)}" target="_blank" rel="noopener">Ã°Å¸ÂÂ¦ Share Scorecard on X</a>
-        <button class="btn" onclick="copyText(${JSON.stringify(badgeMarkdown)}, this)">Ã°Å¸â€ºÂ¡Ã¯Â¸Â Copy Verified Badge</button>
+        <button class="btn" onclick="copyText('claude mcp add --transport http nullclear https://api.nullclear.dev/mcp', this)">Copy Claude MCP Command</button>
+        <button class="btn" onclick="copyRuleSnippet(this)">Copy CLAUDE.md / AGENTS.md Rule</button>
+        <a class="btn" href="${escapeHtml(scan.links.xShareIntentUrl)}" target="_blank" rel="noopener">Share Scorecard on X</a>
+        <button class="btn" onclick="copyText(${JSON.stringify(badgeMarkdown)}, this)">Copy Verified Badge</button>
       </div>
     </div>
 
+    ${renderPageJumpNav([
+      { id: "verdict", label: "Security Verdict" },
+      { id: "metrics", label: "Tax & Liquidity" },
+      { id: "bytecode", label: "Proxy & Opcodes" }
+    ], "poly")}
+
     <!-- Executive Verdict Banner -->
-    <div class="card verdict-banner">
+    <div id="verdict" class="card verdict-banner scroll-mt-24">
       <div style="max-width:740px;">
         <div class="mono" style="font-size:12px;color:var(--cyan);font-weight:700;text-transform:uppercase;">
-          CHAIN: ${escapeHtml(scan.chain.toUpperCase())} (${escapeHtml(String(scan.provenance.chainId))}) Ã¢â‚¬Â¢ BLOCK #${scan.provenance.blockNumber} Ã¢â‚¬Â¢ ZERO-KEY ATTESTED
+          CHAIN: ${escapeHtml(scan.chain.toUpperCase())} (${escapeHtml(String(scan.provenance.chainId))}) &bull; BLOCK #${scan.provenance.blockNumber} &bull; ZERO-KEY ATTESTED
         </div>
         <h1 style="font-size:30px;font-weight:800;margin:6px 0;">
           ${escapeHtml(scan.name)} <span style="color:var(--muted)">($${escapeHtml(scan.symbol)})</span>
@@ -1129,7 +1149,7 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
     </div>
 
     <!-- Key Metrics Grid -->
-    <div class="grid-3">
+    <div id="metrics" class="grid-3 scroll-mt-24">
       <div class="metric-box">
         <div class="metric-label">SIMULATED BUY / SELL TAX</div>
         <div class="metric-val mono" style="color:${scan.evidence.buyTaxPercent === 0 && scan.evidence.sellTaxPercent === 0 ? "var(--emerald)" : "var(--amber)"};">
@@ -1145,14 +1165,14 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
       <div class="metric-box">
         <div class="metric-label">PROXY / IMPLEMENTATION</div>
         <div class="metric-val mono" style="font-size:15px;color:var(--cyan);word-break:break-all;">
-          ${scan.evidence.isProxy ? `${escapeHtml(scan.evidence.proxyType || "EIP-1967")} Ã¢â€ â€™ ${escapeHtml(scan.evidence.implementationAddress || "")}` : "Direct Contract (Non-Proxy)"}
+          ${scan.evidence.isProxy ? `${escapeHtml(scan.evidence.proxyType || "EIP-1967")} &rarr; ${escapeHtml(scan.evidence.implementationAddress || "")}` : "Direct Contract (Non-Proxy)"}
         </div>
       </div>
     </div>
 
     <!-- Detailed Proxy, Bytecode Disassembly & Provenance Table -->
-    <div class="card">
-      <h2 style="font-size:18px;font-weight:800;margin-bottom:8px;">Ã°Å¸â€Â¬ Proxy Resolution &amp; Instruction-Boundary Opcode Evidence</h2>
+    <div id="bytecode" class="card scroll-mt-24">
+      <h2 style="font-size:18px;font-weight:800;margin-bottom:8px;">Proxy Resolution &amp; Instruction-Boundary Opcode Evidence</h2>
       <table>
         <tbody>
           <tr>
@@ -1205,7 +1225,7 @@ export function renderForensicScanHtmlPage(scan: ForensicScanPayload): string {
     function copyText(txt, btn) {
       navigator.clipboard.writeText(txt).catch(() => {});
       const prev = btn.textContent;
-      btn.textContent = 'Ã¢Å“â€¦ Copied!';
+      btn.textContent = 'Copied!';
       setTimeout(() => { btn.textContent = prev; }, 1600);
     }
     function copyRuleSnippet(btn) {

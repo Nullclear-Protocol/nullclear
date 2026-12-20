@@ -118,13 +118,31 @@ async function resolveGateway(c: Context<Env>, slug: string): Promise<SellerGate
 export const gatewaysRouter = new Hono<Env>();
 export const gatewayProxyRouter = new Hono<Env>();
 
+const PURGED_TEST_GATEWAY_SLUGS = new Set([
+  "ssrf105a",
+  "ssrf105b",
+  "test-gw-105",
+  "nc1189-probe",
+  "base-token-security"
+]);
+
+export function isTestOrPurgedGatewaySlug(slug: string): boolean {
+  const s = (slug || "").toLowerCase();
+  return (
+    PURGED_TEST_GATEWAY_SLUGS.has(s) ||
+    /^(ssrf\d+|test-gw-|nc\d+-probe|api-[a-z0-9]{5}$)/i.test(s)
+  );
+}
+
 /**
  * GET /v1/gateways - List registered 1-Click Seller Gateways
  */
 gatewaysRouter.get("/", async (c) => {
   const store = getArbiterStore(c.env);
   const category = c.req.query("category");
-  const stored = await store.listSellerGateways(category);
+  const stored = (await store.listSellerGateways(category)).filter(
+    (g) => !isTestOrPurgedGatewaySlug(g.slug)
+  );
   const storedSlugs = new Set(stored.map((g) => g.slug));
   const merged = [
     ...stored,
@@ -334,6 +352,17 @@ gatewaysRouter.post("/", async (c) => {
 async function executeGatewayProxy(c: Context<Env>): Promise<Response> {
   const store = getArbiterStore(c.env);
   const slug = c.req.param("slug") || "";
+  if (isTestOrPurgedGatewaySlug(slug)) {
+    return c.json(
+      {
+        cleared: false,
+        error: "GATEWAY_REMOVED",
+        message: `Seller Gateway '${slug}' has been permanently removed.`,
+        _nullclear: buildNullClearMetadata()
+      },
+      410
+    );
+  }
   const gateway = await resolveGateway(c, slug);
 
   if (!gateway) {

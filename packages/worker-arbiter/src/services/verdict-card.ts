@@ -257,7 +257,7 @@ export function renderTokenVerdictSvg(v: TokenVerdictPayload): string {
 }
 
 export function renderTokenVerdictHtmlPage(v: TokenVerdictPayload): string {
-  const title = `${v.symbol} (${v.chain.toUpperCase()}) Grade ${v.grade} — NullClear Token Verdict`;
+  const title = `${v.symbol} (${v.chain.toUpperCase()}) Grade ${v.grade} | NullClear Token Verdict`;
   const desc = v.oneLineVerdict;
   const fullScanUrl = `https://nullclear.com/scan/${v.chain}/${v.tokenAddress}`;
   return `<!DOCTYPE html>
@@ -267,6 +267,9 @@ export function renderTokenVerdictHtmlPage(v: TokenVerdictPayload): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeXml(title)}</title>
   <meta name="description" content="${escapeXml(desc)}" />
+  <meta name="robots" content="noindex, follow" />
+  <link rel="canonical" href="${escapeXml(fullScanUrl)}" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta property="og:title" content="${escapeXml(title)}" />
   <meta property="og:description" content="${escapeXml(desc)}" />
   <meta property="og:image" content="${escapeXml(v.shareCardImageUrl)}" />
@@ -288,6 +291,7 @@ export function renderTokenVerdictHtmlPage(v: TokenVerdictPayload): string {
 </head>
 <body>
   <div class="wrap">
+    <h1 style="font-size:22px;font-weight:800;margin-bottom:14px;">${escapeXml(v.symbol)} (${escapeXml(v.chain.toUpperCase())}) Security Grade ${escapeXml(v.grade)}</h1>
     <img class="card-img" src="${escapeXml(v.shareCardImageUrl)}" alt="${escapeXml(title)}" />
     <div class="bar">
       <a class="btn btn-primary" href="${escapeXml(v.shareCardImageUrl)}" target="_blank" rel="noopener">Download SVG Card</a>

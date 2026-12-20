@@ -8,6 +8,12 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "./seo.js";
 
 function renderPnlComparisonSvg(whale: AuditedWhaleRecord): string {
   const r = whale.report;
@@ -50,9 +56,26 @@ function renderPnlComparisonSvg(whale: AuditedWhaleRecord): string {
 export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
   const r = whale.report;
   const shortAddr = `${whale.address.slice(0, 6)}...${whale.address.slice(-4)}`;
-  const title = `${whale.displayName} (${shortAddr}) Polymarket Copyability Grade ${whale.copyabilityGrade} | NullClear`;
-  const desc = `Reported PnL ${formatSignedUsd(r.naivePnlUsd)} vs Net Copier PnL ${formatSignedUsd(r.scenarios.slip10.simulatedCopierPnlUsd)} after 2026 taker fees & 1.0¢ fill delay (${r.scenarios.slip10.dragPctOfVolume}% Copy-Tax drag).`;
-  const url = `https://nullclear.com/whale/${whale.address}`;
+  const title = `${whale.displayName} (${shortAddr}) Grade ${whale.copyabilityGrade} | NullClear`;
+  const desc = `Reported PnL ${formatSignedUsd(r.naivePnlUsd)} vs Net Copier PnL ${formatSignedUsd(r.scenarios.slip10.simulatedCopierPnlUsd)} after 2026 taker fees & 1.0c fill delay (${r.scenarios.slip10.dragPctOfVolume}% Copy-Tax drag).`;
+  const url = `${CANONICAL_COM_ORIGIN}/whale/${whale.address}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Report",
+        name: title,
+        description: desc,
+        url,
+        author: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "Whale Leaderboard", url: `${CANONICAL_COM_ORIGIN}/leaderboard` },
+        { name: whale.displayName, url }
+      ])
+    ]
+  };
 
   const redFlagsHtml =
     r.redFlags.length === 0
@@ -107,16 +130,13 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(title)}</title>
-  <meta name="description" content="${escapeHtml(desc)}" />
-  <meta property="og:title" content="${escapeHtml(title)}" />
-  <meta property="og:description" content="${escapeHtml(desc)}" />
-  <meta property="og:type" content="article" />
-  <meta property="og:url" content="${escapeHtml(url)}" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${escapeHtml(title)}" />
-  <meta name="twitter:description" content="${escapeHtml(desc)}" />
-  <link rel="canonical" href="${escapeHtml(url)}" />
+  ${renderSeoHeadTags({
+    title,
+    description: desc,
+    canonicalUrl: url,
+    ogType: "article",
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>
     ${POLY_SHELL_CSS}
@@ -133,7 +153,7 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
 
   <main class="container" style="padding-top:32px;">
     <!-- Top Grade Header -->
-    <div class="card">
+    <div id="summary" class="card scroll-mt-24">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
         <div style="display:flex;align-items:center;gap:14px;">
           <div class="${gradeClass(whale.copyabilityGrade)}" style="width:58px;height:58px;font-size:28px;border-radius:12px;">
@@ -201,8 +221,18 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
       </form>
     </div>
 
+    ${renderPageJumpNav(
+      [
+        { id: "summary", label: "Copyability Summary" },
+        { id: "scenarios", label: "Slippage Scenarios" },
+        { id: "categories", label: "Category Breakdown" },
+        { id: "trades", label: "Recent Fills" }
+      ],
+      "poly"
+    )}
+
     <!-- Chart + Red Flags -->
-    <div class="split-2">
+    <div id="scenarios" class="split-2 scroll-mt-24">
       <div class="card">
         <div class="eyebrow">PNL REALITY CHECK (NAIVE VS. SIMULATED COPIER)</div>
         <h2 style="font-size:17px;font-weight:700;margin:6px 0 12px;">2026 Fee + Fill Delay Erosion</h2>
@@ -228,7 +258,7 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
     </div>
 
     <!-- Category Breakdown -->
-    <div class="card" style="margin-top:20px;">
+    <div id="categories" class="card scroll-mt-24" style="margin-top:20px;">
       <div class="eyebrow">CATEGORY FEE-DRAG BREAKDOWN</div>
       <h2 style="font-size:17px;font-weight:700;margin:6px 0 12px;">2026 Polymarket Fee Exposure by Category</h2>
       <div class="table-wrap">
@@ -251,7 +281,7 @@ export function renderPolyWhaleHtml(whale: AuditedWhaleRecord): string {
     </div>
 
     <!-- Recent Trades -->
-    <div class="card" style="margin-top:20px;">
+    <div id="trades" class="card scroll-mt-24" style="margin-top:20px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div>
           <div class="eyebrow">DATA API V2 FILLS</div>

@@ -1,13 +1,70 @@
 import { DEV_FONTS_HEAD, DEV_SHELL_CSS, renderDevFooter, renderDevHeader } from "./dev-shell.js";
+import {
+  CANONICAL_DEV_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const FIREWALL_FAQS: FaqItem[] = [
+  {
+    question: "What attacks does POST /v1/guard block before signing?",
+    answer:
+      "It unwraps nested Multicall3, Universal Router, and Safe calldata, flags unlimited approve() or setApprovalForAll() drainers, audits EIP-712 Permit and Seaport signatures, simulates stateful balance diffs, and detects honeypot sell blocks or 100% taxes."
+  },
+  {
+    question: "How does Drop-In Guarded JSON-RPC work?",
+    answer:
+      "Replace your RPC_URL with https://api.nullclear.dev/rpc/:chain/:apiKey. Read calls pass through at 0 credits with sub-5ms KV authentication, while eth_sendRawTransaction and write broadcasts are pre-flighted and blocked before reaching the mempool."
+  },
+  {
+    question: "Does NullClear require an Etherscan or RPC key from me?",
+    answer:
+      "No. NullClear resolves EIP-1967, EIP-1822, Beacon, Diamond, and Safe proxies, disassembles bytecode opcodes, and fetches Sourcify v2 plus OpenChain selectors directly at the edge."
+  }
+];
 
 export function renderDevFirewallHtml(): string {
+  const title = "7-Chain Pre-Sign Firewall & Guarded RPC | NullClear";
+  const description =
+    "Block honeypots, approval drainers, and malicious EIP-712 permits across Base, ETH, Arbitrum, Polygon, BSC, and Solana in 1 call. 10 free calls/day.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        name: "NullClear Pre-Sign Firewall & Guarded RPC",
+        applicationCategory: "SecurityApplication",
+        operatingSystem: "Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana",
+        url: `${CANONICAL_DEV_ORIGIN}/firewall`,
+        offers: {
+          "@type": "Offer",
+          price: "0.00",
+          priceCurrency: "USD"
+        }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Dev", url: `${CANONICAL_DEV_ORIGIN}/` },
+        { name: "Pre-Sign Firewall", url: `${CANONICAL_DEV_ORIGIN}/firewall` }
+      ]),
+      buildFaqSchema(FIREWALL_FAQS)
+    ]
+  };
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Pre-Sign Firewall &amp; Guarded RPC — 7-Chain Transaction Security</title>
-  <meta name="description" content="Stop AI trading bots and DeFi agents from buying honeypots or signing unlimited approval drainers. Drop-in pre-flight security for Coinbase AgentKit, ElizaOS, Base, Ethereum, and Solana." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_DEV_ORIGIN}/firewall`,
+    jsonLd
+  })}
   ${DEV_FONTS_HEAD}
   <style>
     ${DEV_SHELL_CSS}
@@ -59,7 +116,17 @@ export function renderDevFirewallHtml(): string {
       </div>
     </section>
 
-    <section class="section">
+    ${renderPageJumpNav([
+      { id: "features", label: "Threat Coverage" },
+      { id: "integrations", label: "SDKs & Guarded RPC" },
+      { id: "comparison", label: "Stack Comparison" },
+      { id: "sandbox", label: "Pre-Swap Sandbox" },
+      { id: "faq", label: "FAQ" }
+    ])}
+
+    <section id="features" class="section scroll-mt-24">
+      <div class="eyebrow">THREAT COVERAGE</div>
+      <h2 class="h2" style="margin-top:8px;margin-bottom:20px;">Pre-Flight Security Verdicts</h2>
       <div class="grid-3">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
@@ -85,7 +152,7 @@ export function renderDevFirewallHtml(): string {
       </div>
     </section>
 
-    <section class="section">
+    <section id="integrations" class="section scroll-mt-24">
       <div class="eyebrow">DROP-IN INTEGRATIONS</div>
       <h2 class="h2" style="margin-top:8px;margin-bottom:20px;">SDKs &amp; Guarded JSON-RPC</h2>
 
@@ -134,7 +201,7 @@ BASE_RPC_URL="https://api.nullclear.dev/rpc/base/nc_live_..."</pre>
       </div>
     </section>
 
-    <section class="section">
+    <section id="comparison" class="section scroll-mt-24">
       <div class="eyebrow">COMPARISON</div>
       <h2 class="h2" style="margin-top:8px;margin-bottom:20px;">1-Call Pre-Sign Guard vs. Multi-Tool Stacks</h2>
       <div class="card-flat">
@@ -216,6 +283,8 @@ BASE_RPC_URL="https://api.nullclear.dev/rpc/base/nc_live_..."</pre>
         <pre id="fwOut" class="code-block" style="margin-top:14px;min-height:160px;max-height:360px;">// Select a preset or enter any 7-chain token address above.</pre>
       </div>
     </section>
+
+    ${renderFaqSection(FIREWALL_FAQS, { eyebrow: "FIREWALL FAQ", heading: "Frequently Asked Questions" })}
   </main>
 
   ${renderDevFooter()}

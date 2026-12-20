@@ -5,19 +5,68 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const CALC_FAQS: FaqItem[] = [
+  {
+    question: "How are Polymarket 2026 taker fees calculated?",
+    answer:
+      "Taker fees use shares * feeRate * price * (1 - price), peaking at price = $0.50. Categories include 5.0% feeRate (5m/15m Crypto, Sports, Elections, Finance, Tech, Combos), 1.0% (Politics, Standard Crypto, Economics, Culture, Weather, Mentions), and 0.0% (Geopolitics)."
+  },
+  {
+    question: "Do postOnly Maker limit orders pay Polymarket fees?",
+    answer:
+      "No. Resting postOnly Maker limit orders pay $0.00 in taker fees and avoid crossing the ask spread."
+  },
+  {
+    question: "What is round-trip Copy-Tax?",
+    answer:
+      "Round-trip Copy-Tax sums the Polymarket taker fee, adverse fill-delay slippage, and any third-party bot fee across entry and exit so you see the exact breakeven probability edge needed before copying."
+  }
+];
 
 export function renderPolyCalculatorHtml(): string {
   const feeRatesJson = JSON.stringify(POLYMARKET_2026_FEE_RATES);
+  const title = "Polymarket 2026 Fee & Copy-Tax Calculator | NullClear";
+  const description =
+    "Calculate exact 2026 Polymarket taker fees, fill-delay slippage, round-trip copy-tax, and Taker vs 0%-fee postOnly Maker breakeven edge for free.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        name: "Polymarket 2026 Real Fee & Copy-Tax Calculator",
+        applicationCategory: "FinanceApplication",
+        operatingSystem: "Web",
+        url: `${CANONICAL_COM_ORIGIN}/calculator`,
+        offers: { "@type": "Offer", price: "0.00", priceCurrency: "USD" }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "Copy-Tax Calculator", url: `${CANONICAL_COM_ORIGIN}/calculator` }
+      ]),
+      buildFaqSchema(CALC_FAQS)
+    ]
+  };
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Polymarket 2026 Real Fee &amp; Copy-Tax Calculator | NullClear</title>
-  <meta name="description" content="Calculate exact 2026 Polymarket category taker fees (shares * feeRate * p * (1-p)), fill-delay slippage, round-trip copy-tax, and Taker vs. postOnly Maker breakeven edge." />
-  <meta property="og:title" content="Polymarket 2026 Real Fee &amp; Copy-Tax Calculator | NullClear" />
-  <meta property="og:description" content="Interactive zero-login calculator comparing 2026 Polymarket Taker copy-tax vs. 0%-fee postOnly Maker guarded limits." />
-  <meta property="og:url" content="https://nullclear.com/calculator" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/calculator`,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>
     ${POLY_SHELL_CSS}
@@ -42,10 +91,19 @@ export function renderPolyCalculatorHtml(): string {
       Polymarket Real Fee &amp; Copy-Tax Calculator
     </h1>
     <p style="color:var(--muted);max-width:760px;margin-top:8px;font-size:14.5px;">
-      Exact late-2026 formula: <code class="mono" style="background:var(--surface-2);padding:2px 6px;border-radius:4px;">takerFeeUsd = shares &times; feeRate &times; price &times; (1 - price)</code>. Retail traders under $200,000 30-day weighted volume receive 0% taker rebates &mdash; maker <code class="mono" style="background:var(--surface-2);padding:2px 6px;border-radius:4px;">postOnly</code> limit orders pay <strong>$0.00</strong>.
+      Exact late-2026 formula: <code class="mono" style="background:var(--surface-2);padding:2px 6px;border-radius:4px;">takerFeeUsd = shares &times; feeRate &times; price &times; (1 - price)</code>. Retail traders under $200,000 30-day weighted volume receive 0% taker rebates, while maker <code class="mono" style="background:var(--surface-2);padding:2px 6px;border-radius:4px;">postOnly</code> limit orders pay <strong>$0.00</strong>.
     </p>
 
-    <div class="calc-grid">
+    ${renderPageJumpNav(
+      [
+        { id: "calculator", label: "Interactive Calculator" },
+        { id: "formula", label: "2026 Fee Curve" },
+        { id: "faq", label: "FAQ" }
+      ],
+      "poly"
+    )}
+
+    <div id="calculator" class="calc-grid scroll-mt-24">
       <!-- Inputs -->
       <div class="card">
         <h2 style="font-size:16px;font-weight:700;margin-bottom:16px;">Trade &amp; Copy Parameters</h2>
@@ -171,6 +229,16 @@ export function renderPolyCalculatorHtml(): string {
         </div>
       </div>
     </div>
+
+    <section id="formula" class="card scroll-mt-24" style="margin-top:24px;">
+      <div class="eyebrow">2026 FEE SCHEDULE</div>
+      <h2 style="font-size:20px;font-weight:800;margin-top:4px;">Polymarket Category Taker Fee Schedule</h2>
+      <p style="font-size:13.5px;color:var(--muted);margin-top:6px;">
+        <strong>5.0% tier:</strong> 5m/15m Short Crypto, Sports, Elections, Finance, Tech, Combos, Other. <strong>1.0% tier:</strong> Non-Election Politics, Standard Crypto, Economics, Culture, Weather, Mentions. <strong>0.0% tier:</strong> Geopolitics and all <code>postOnly</code> Maker orders.
+      </p>
+    </section>
+
+    ${renderFaqSection(CALC_FAQS, { eyebrow: "CALCULATOR FAQ", heading: "Frequently Asked Questions", variant: "poly" })}
   </main>
 
   ${renderPolyFooter()}

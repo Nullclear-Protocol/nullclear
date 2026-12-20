@@ -8,6 +8,12 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "./seo.js";
 
 const FILTER_TABS = [
   { key: "all", label: "All Categories" },
@@ -21,8 +27,28 @@ const FILTER_TABS = [
 
 export function renderPolyLeaderboardHtml(
   whales: AuditedWhaleRecord[],
-  activeCategory = "all"
+  activeCategory = "all",
+  noindex = false
 ): string {
+  const title = "Copyable Polymarket Whale Leaderboard | NullClear";
+  const description =
+    "Polymarket whales ranked by Net Copier PnL and A-F Copyability Grade after 2026 category taker fees and 1.0c fill delay. Filter by market category.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Dataset",
+        name: "Copyable Polymarket Whale Leaderboard",
+        description,
+        url: `${CANONICAL_COM_ORIGIN}/leaderboard`,
+        creator: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "Whale Leaderboard", url: `${CANONICAL_COM_ORIGIN}/leaderboard` }
+      ])
+    ]
+  };
   const pills = FILTER_TABS.map(
     (t) =>
       `<a href="/leaderboard${t.key === "all" ? "" : `?category=${t.key}`}" class="btn btn-sm ${
@@ -61,11 +87,13 @@ export function renderPolyLeaderboardHtml(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Copyable Polymarket Whale Leaderboard (Ranked by Net Copier PnL) | NullClear</title>
-  <meta name="description" content="Polymarket whales ranked by real Net Copier PnL and Copyability Grade (A-F) after 2026 category taker fees and 1.0¢ fill delay — not deceptive raw PnL." />
-  <meta property="og:title" content="Copyable Polymarket Whale Leaderboard | NullClear" />
-  <meta property="og:description" content="Ranked by Net Copier PnL after 2026 taker fees & slippage. Filter by Geopolitics (0% fee), Politics, Sports, Economics, or Crypto." />
-  <meta property="og:url" content="https://nullclear.com/leaderboard" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/leaderboard`,
+    robots: noindex ? "noindex, follow" : undefined,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>${POLY_SHELL_CSS}</style>
 </head>
@@ -89,7 +117,16 @@ export function renderPolyLeaderboardHtml(
       </form>
     </div>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 18px;">
+    ${renderPageJumpNav(
+      [
+        { id: "rankings", label: "Net Copier Rankings" },
+        { id: "methodology", label: "Limit & Slippage Notes" },
+        { id: "watchlist", label: "Email Watchlist" }
+      ],
+      "poly"
+    )}
+
+    <div id="rankings" class="scroll-mt-24" style="display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 18px;">
       ${pills}
     </div>
 
@@ -115,12 +152,12 @@ export function renderPolyLeaderboardHtml(
         </table>
       </div>
     </div>
-    <p class="mono" style="font-size:11.5px;color:var(--dim);margin-top:10px;">
+    <p id="methodology" class="mono scroll-mt-24" style="font-size:11.5px;color:var(--dim);margin-top:10px;">
       * Est. Limit PnL models $0-fee <code style="color:var(--muted);">postOnly</code> resting bids with an explicit adverse-selection &amp; partial-fill haircut (45%–72% capture for slower conviction wallets; 20%–45% for fast/two-sided bots). We never assume 100% passive fill rates.
     </p>
 
     <!-- Email Lead Capture for Leaderboard Watchlist -->
-    <section class="card" style="margin-top:22px;border-color:var(--emerald-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <section id="watchlist" class="card scroll-mt-24" style="margin-top:22px;border-color:var(--emerald-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
       <div style="max-width:580px;">
         <div class="eyebrow">EMAIL WHALE WATCHLIST &amp; DIGEST</div>
         <h2 style="font-size:19px;font-weight:800;margin-top:4px;">Track Top Copyable Whales by Email</h2>

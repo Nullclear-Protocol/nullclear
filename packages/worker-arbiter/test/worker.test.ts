@@ -11,7 +11,7 @@ import {
   type X402PaymentSignaturePayload
 } from "@nullclear/shared";
 import app from "../src/index.js";
-import { getArbiterStore, buildBalancedSqlAnd, buildRealCallerSqlFilter } from "../src/env.js";
+import { getArbiterStore, D1ArbiterStore, buildBalancedSqlAnd, buildRealCallerSqlFilter } from "../src/env.js";
 import { syncBaseEip3009Logs } from "../src/services/base-eip3009-indexer.js";
 import { canaryProbeEndpoint } from "../src/services/ecosystem-crawler.js";
 
@@ -4789,6 +4789,126 @@ describe("NullClear Worker Arbiter Test Suite", () => {
     const receiptEv = histAll.events.find((e: any) => e.path === `/v1/receipt/${clearingId}`);
     expect(receiptEv).toBeDefined();
     expect(receiptEv.isPaid).toBe(false);
+  });
+
+  it("aggregates all-time clearings totals in D1ArbiterStore and falls back to last-good KV snapshot on transient D1 errors", async () => {
+    const now = Date.now();
+    const recentRows = Array.from({ length: 20 }, (_, i) => ({
+      id: `clr_${i}`,
+      network: "eip155:8453",
+      buyer_address: "0x1111111111111111111111111111111111111111",
+      seller_agent_id: "nullclear",
+      amount: "50000",
+      fee: "0",
+      target_url: "https://api.nullclear.dev/v1/guard",
+      status: "PASSED",
+      created_at: now - i * 1000
+    }));
+
+    let failClearings = false;
+    const mockDb = {
+      async batch() {
+        return [];
+      },
+      prepare(sql: string) {
+        const stmt = {
+          bind(..._args: unknown[]) {
+            return stmt;
+          },
+          async all() {
+            if (sql.includes("PRAGMA table_info(clearings)")) {
+              return { results: [{ name: "target_address" }, { name: "target_chain" }, { name: "query_type" }] };
+            }
+            if (sql.includes("PRAGMA table_info(traffic_events)")) {
+              return { results: [{ name: "agent_label" }, { name: "pass_id" }, { name: "credits_deducted" }, { name: "receipt_url" }] };
+            }
+            if (sql.includes("SELECT * FROM clearings ORDER BY created_at DESC LIMIT ?")) {
+              if (failClearings) throw new Error("D1_OVERLOADED");
+              return { results: recentRows };
+            }
+            return { results: [] };
+          },
+          async first() {
+            if (sql.includes("total_passed_atomic") && sql.includes("FROM clearings")) {
+              if (failClearings) throw new Error("D1_OVERLOADED");
+              return {
+                total_passed: 82,
+                total_voided: 3,
+                passed_24h: 12,
+                passed_7d: 35,
+                total_passed_atomic: 4_100_000
+              };
+            }
+            if (sql.includes("FROM api_passes")) {
+              return { total_passes: 4, total_credits: 12000 };
+            }
+            return null;
+          },
+          async run() {
+            return { success: true };
+          }
+        };
+        return stmt;
+      }
+    } as any;
+
+    const d1Store = new D1ArbiterStore(mockDb);
+    const report = await d1Store.getProductHistoryAndDiagnostics({ limit: 50, filter: "real_agents" });
+
+    expect(report.degraded).toBeUndefined();
+    expect(report.ledgerSummary.recentClearings.length).toBe(20);
+    expect(report.ledgerSummary.totalPassedClearings).toBe(82);
+    expect(report.ledgerSummary.totalVoidedClearings).toBe(3);
+    expect(report.ledgerSummary.totalClearedVolumeUsdc).toBe("4.1000");
+    expect(report.counters24h.paidSettled200).toBe(12);
+    expect(report.counters7d.paidSettled200).toBe(35);
+    expect(report.executiveDiagnosis.headline).toContain("82 settled on-chain");
+
+    // Now test degraded D1 fallback via /v1/telemetry/history with mock KV
+    const kvMap = new Map<string, string>();
+    const mockKv = {
+      async get(k: string) {
+        return kvMap.get(k) ?? null;
+      },
+      async put(k: string, v: string) {
+        kvMap.set(k, v);
+      }
+    } as any;
+    const d1Env = { ...testEnv, DB: mockDb, NULLCLEAR_CACHE: mockKv };
+
+    // 1. Healthy miss populates both v2 fresh cache and lastgood snapshot
+    const okRes = await app.fetch(
+      new Request("https://nullclear.dev/v1/telemetry/history?limit=50&filter=real_agents"),
+      d1Env
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("X-NullClear-Cache")).toBe("MISS");
+    const okJson = (await okRes.json()) as any;
+    expect(okJson.ledgerSummary.totalPassedClearings).toBe(82);
+
+    // 2. Expire only the 60s fresh key, trigger a D1 overload, and confirm STALE_FALLBACK serves 82 (not 0)
+    kvMap.delete("telemetry:history:v2:json:50:real_agents:");
+    failClearings = true;
+    const fallbackRes = await app.fetch(
+      new Request("https://nullclear.dev/v1/telemetry/history?limit=50&filter=real_agents"),
+      d1Env
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(fallbackRes.headers.get("X-NullClear-Cache")).toBe("STALE_FALLBACK");
+    const fallbackJson = (await fallbackRes.json()) as any;
+    expect(fallbackJson.ledgerSummary.totalPassedClearings).toBe(82);
+    expect(kvMap.has("telemetry:history:v2:json:50:real_agents:")).toBe(false);
+
+    // 3. With no lastgood snapshot, degraded response must bypass caching (no-store)
+    kvMap.clear();
+    const bypassRes = await app.fetch(
+      new Request("https://nullclear.dev/v1/telemetry/history?limit=50&filter=real_agents"),
+      d1Env
+    );
+    expect(bypassRes.status).toBe(200);
+    expect(bypassRes.headers.get("X-NullClear-Cache")).toBe("DEGRADED_BYPASS");
+    expect(bypassRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(kvMap.size).toBe(0);
   });
 });
 

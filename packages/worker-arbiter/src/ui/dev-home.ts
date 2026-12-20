@@ -1,17 +1,76 @@
 import { DEV_FONTS_HEAD, DEV_SHELL_CSS, renderDevFooter, renderDevHeader } from "./dev-shell.js";
+import {
+  CANONICAL_DEV_ORIGIN,
+  buildFaqSchema,
+  buildOrganizationEntity,
+  buildWebSiteEntity,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const DEV_HOME_FAQS: FaqItem[] = [
+  {
+    question: "How many free calls are included without an API key?",
+    answer:
+      "You get 10 free calls per day per IP with zero registration and zero API keys across /v1/guard, /v1/scan, /v1/inspect, /v1/decode, /v1/simulate, and /mcp."
+  },
+  {
+    question: "Which blockchains does the Pre-Sign Firewall support?",
+    answer:
+      "NullClear supports 7 chains in a single endpoint: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Smart Chain (BSC), and Solana (including Token-2022 extensions)."
+  },
+  {
+    question: "How does Deferred Non-Custodial Escrow work on x402?",
+    answer:
+      "Buyers sign an EIP-3009 TransferWithAuthorization held in memory by the Arbiter. Settlement on Base only runs if the upstream API passes JSON Schema, numeric invariants, and LLM refusal checks; otherwise the authorization is shredded with $0.00 charged."
+  },
+  {
+    question: "What is the pricing after the 10 daily free calls?",
+    answer:
+      "Pay-per-call x402 settlements start at $0.005 USDC on Base, or mint a self-serve Prepaid Pass ($1 for 300 credits, $5 for 2,000, $25 for 15,000, $100 for 100,000) with sub-5ms KV authentication."
+  }
+];
 
 export function renderDevHomeHtml(): string {
+  const title = "NullClear | Pre-Sign Firewall & EIP-712 Policy Co-Signer";
+  const description =
+    "7-chain pre-sign security firewall, Guarded JSON-RPC, and EIP-712 policy co-signer. 10 free calls/day with zero API key or $1-$100 USDC prepaid pass.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationEntity(CANONICAL_DEV_ORIGIN),
+      buildWebSiteEntity(CANONICAL_DEV_ORIGIN, "NullClear Developer Portal", description),
+      {
+        "@type": "SoftwareApplication",
+        name: "NullClear Pre-Sign Firewall & Policy Co-Signer",
+        applicationCategory: "SecurityApplication",
+        operatingSystem: "Web, Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana",
+        url: `${CANONICAL_DEV_ORIGIN}/`,
+        offers: {
+          "@type": "Offer",
+          price: "0.00",
+          priceCurrency: "USD",
+          description: "10 free calls per day per IP, then $0.005 USDC per call or $1-$100 prepaid pass."
+        }
+      },
+      buildFaqSchema(DEV_HOME_FAQS)
+    ]
+  };
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear — Pre-Sign Firewall &amp; EIP-712 Policy Co-Signer</title>
-  <meta name="description" content="7-chain Pre-Sign Security Firewall, EIP-712 Policy Co-Signer, Guarded JSON-RPC, and verifiable execution receipts powering Policy-Guarded Polymarket Execution on nullclear.com." />
-  <meta property="og:title" content="NullClear — Pre-Sign Firewall &amp; EIP-712 Policy Co-Signer" />
-  <meta property="og:description" content="Pre-execution security firewall, EIP-712 Policy Co-Signer, and verifiable receipts powering Polymarket Guarded Execution (nullclear.com) alongside x402 schema clearing." />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://nullclear.dev" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_DEV_ORIGIN}/`,
+    markdownAlternate: `${CANONICAL_DEV_ORIGIN}/llms.txt`,
+    jsonLd
+  })}
   ${DEV_FONTS_HEAD}
   <style>
     ${DEV_SHELL_CSS}
@@ -314,8 +373,16 @@ npx -y @nullclear/mcp</pre>
       </div>
     </section>
 
+    ${renderPageJumpNav([
+      { id: "workbench", label: "Inspector & Sandbox" },
+      { id: "features", label: "Core Primitives" },
+      { id: "pricing", label: "Pricing & Passes" },
+      { id: "api", label: "API Reference" },
+      { id: "faq", label: "FAQ" }
+    ])}
+
     <!-- Live Forensic Inspector & Firewall Sandbox -->
-    <section id="workbench" class="section">
+    <section id="workbench" class="section scroll-mt-24">
       <div class="eyebrow">INTERACTIVE WORKBENCH</div>
       <h2 class="h2" style="margin-top:8px;">Live Forensic Inspector &amp; Firewall Sandbox</h2>
       <p class="muted" style="font-size:14.5px;margin-top:6px;max-width:660px;">
@@ -450,7 +517,7 @@ npx -y @nullclear/mcp</pre>
     </section>
 
     <!-- Core Primitives 2x2 Hairline Grid -->
-    <section class="section">
+    <section id="features" class="section scroll-mt-24">
       <div class="eyebrow">ARCHITECTURE</div>
       <h2 class="h2" style="margin-top:8px;">Core Primitives</h2>
       <div class="primitives-grid">
@@ -500,8 +567,31 @@ npx -y @nullclear/mcp</pre>
       </div>
     </section>
 
+    <!-- Pricing & Passes Summary -->
+    <section id="pricing" class="section scroll-mt-24">
+      <div class="eyebrow">TRANSPARENT PRICING</div>
+      <h2 class="h2" style="margin-top:8px;">Zero-Key Free Tier, x402 Pay-Per-Call &amp; Prepaid Passes</h2>
+      <div class="utility-grid" style="margin-top:20px;">
+        <div class="card">
+          <div class="status-tag tag-safe">FREE TIER</div>
+          <h3 class="h3" style="margin-top:10px;">10 Calls / Day / IP</h3>
+          <p class="muted" style="font-size:13.5px;margin-top:6px;">
+            Immediate access to <code>/v1/guard</code>, <code>/v1/scan</code>, <code>/v1/inspect</code>, <code>/v1/decode</code>, <code>/v1/simulate</code>, and <code>/mcp</code> with zero registration.
+          </p>
+        </div>
+        <div class="card">
+          <div class="status-tag tag-info">PREPAID PASSES</div>
+          <h3 class="h3" style="margin-top:10px;">$1 to $100 USDC or Card</h3>
+          <p class="muted" style="font-size:13.5px;margin-top:6px;">
+            Micro ($1 / 300 credits), Starter ($5 / 2k), Pro ($25 / 15k), and Scale ($100 / 100k) Bearer keys with 0-credit Guarded RPC reads.
+          </p>
+          <a href="/buy-pass" class="btn btn-primary btn-sm" style="margin-top:12px;">Mint Prepaid Pass &rarr;</a>
+        </div>
+      </div>
+    </section>
+
     <!-- Protocol Endpoints Reference -->
-    <section class="section">
+    <section id="api" class="section scroll-mt-24">
       <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
         <div>
           <div class="eyebrow">API REFERENCE</div>
@@ -578,6 +668,8 @@ npx -y @nullclear/mcp</pre>
         </div>
       </div>
     </section>
+
+    ${renderFaqSection(DEV_HOME_FAQS, { eyebrow: "PROTOCOL FAQ", heading: "Frequently Asked Questions" })}
   </main>
 
   ${renderDevFooter()}

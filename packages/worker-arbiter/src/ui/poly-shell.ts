@@ -1,5 +1,6 @@
 import type { CopyabilityGrade } from "@nullclear/shared";
 import { escapeHtml } from "./dev-shell.js";
+import { SHARED_JUMP_NAV_CSS } from "./seo.js";
 
 export type PolyNavTab =
   | "home"
@@ -249,6 +250,7 @@ export const POLY_SHELL_CSS = `
   @media (max-width: 560px) {
     .footer-grid { grid-template-columns: 1fr; }
   }
+  ${SHARED_JUMP_NAV_CSS}
 `;
 
 export function gradeClass(grade: CopyabilityGrade): string {

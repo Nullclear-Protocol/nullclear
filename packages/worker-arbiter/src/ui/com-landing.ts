@@ -1,5 +1,39 @@
 import { SAFEPAY_TREASURY_ADDRESS } from "@nullclear/shared";
 import { escapeHtml } from "./dev-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  SHARED_JUMP_NAV_CSS,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildOrganizationEntity,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const SAFEPAY_FAQS: FaqItem[] = [
+  {
+    question: "Does NullClear SafePay ever hold my USDC in a smart contract?",
+    answer:
+      "No. Buyer USDC remains inside the buyer's own Base wallet via an off-chain EIP-3009 TransferWithAuthorization signature and settles atomically only after edge verification passes."
+  },
+  {
+    question: "What happens if a seller submits an incomplete dataset or bad code archive?",
+    answer:
+      "The edge verifier rejects the delivery, shreds the held EIP-3009 authorization, and charges $0.00 to the buyer."
+  },
+  {
+    question: "What are the SafePay protocol fees?",
+    answer:
+      "SafePay charges a flat 1.0% protocol fee ($0.50 USDC minimum) and 0.75% for OTC settlements over $10,000 USDC, splitable between buyer and seller."
+  },
+  {
+    question: "Which deliverable types can SafePay verify automatically?",
+    answer:
+      "SafePay verifies CSV/JSON dataset schemas and row counts, code archives (ZIP/tar file trees), exact SHA-256 digests, and live REST APIs with LLM refusal protection."
+  }
+];
 
 export interface SafePayVerticalConfig {
   slug: string;
@@ -19,7 +53,7 @@ export function renderComLandingHtml(options: {
 }): string {
   const v = options.vertical;
   const utmHeadline = options.utmTerm
-    ? `Escrow That Never Holds Your Money — Built for ${escapeHtml(options.utmTerm)}.`
+    ? `Escrow That Never Holds Your Money - Built for ${escapeHtml(options.utmTerm)}.`
     : v
       ? v.headline
       : "Escrow That Never Holds Your Money.";
@@ -32,62 +66,82 @@ export function renderComLandingHtml(options: {
   const defaultTitle = v ? v.defaultTitle : "Verified B2B Lead Dataset (1,000+ Records)";
   const defaultAmount = v ? v.defaultAmountUsd : "500";
   const defaultPreset = v ? v.defaultPreset : "dataset";
+  const canonicalUrl = v ? `${CANONICAL_COM_ORIGIN}/for/${v.slug}` : `${CANONICAL_COM_ORIGIN}/safepay`;
 
-  const jsonLd = JSON.stringify({
+  const seoTitleMap: Record<string, string> = {
+    freelancers: "Zero-Custody Crypto Escrow for Freelancers | SafePay",
+    "data-brokers": "Automated Schema Escrow for Data Brokers | SafePay",
+    "ai-bounties": "AI Bounty Escrow with Instant USDC Payout | SafePay",
+    "otc-digital": "Trustless OTC Escrow for Code & Domains | SafePay"
+  };
+  const seoTitle = options.utmTerm
+    ? `${utmHeadline} | NullClear SafePay`
+    : v
+      ? seoTitleMap[v.slug] || `${v.headline} | SafePay`
+      : "NullClear SafePay | Zero-Custody Base USDC Escrow";
+
+  const seoDescription = v
+    ? v.subheadline.slice(0, 155)
+    : "Create a cryptographic Base USDC payment link in 30 seconds. Funds stay in buyer wallets via EIP-3009 until deliverables pass edge verification. 1% fee.";
+
+  const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
+      buildOrganizationEntity(CANONICAL_COM_ORIGIN),
       {
         "@type": "FinancialProduct",
         name: "NullClear SafePay",
-        url: "https://nullclear.com",
+        url: canonicalUrl,
         description:
           "Zero-Custody Cryptographic Deliverable Escrow on Base Mainnet. Funds remain in the buyer's wallet via EIP-3009 TransferWithAuthorization until deliverables pass deterministic edge verification.",
         feesAndCommissionsSpecification:
           "1.0% flat protocol fee ($0.50 USDC minimum, 0.75% for deals over $10,000 USDC)",
-        provider: {
-          "@type": "Organization",
-          name: "NullClear Organization",
-          url: "https://nullclear.com",
-          email: "ops@nullclear.dev",
-          sameAs: ["https://nullclear.dev", "https://github.com/Nullclear-Protocol/nullclear"],
-          contactPoint: {
-            "@type": "ContactPoint",
-            email: "ops@nullclear.dev",
-            contactType: "operations and enterprise support"
-          }
-        }
+        provider: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
       },
       {
         "@type": "SoftwareApplication",
         name: "NullClear SafePay Escrow Engine",
         applicationCategory: "FinanceApplication",
         operatingSystem: "Web, Base Mainnet (EIP-155:8453)",
+        url: canonicalUrl,
         offers: {
           "@type": "Offer",
           price: "0.50",
           priceCurrency: "USD"
         }
-      }
+      },
+      buildBreadcrumbSchema(
+        v
+          ? [
+              { name: "NullClear", url: `${CANONICAL_COM_ORIGIN}/` },
+              { name: "SafePay Escrow", url: `${CANONICAL_COM_ORIGIN}/safepay` },
+              { name: v.slug, url: canonicalUrl }
+            ]
+          : [
+              { name: "NullClear", url: `${CANONICAL_COM_ORIGIN}/` },
+              { name: "SafePay Escrow", url: canonicalUrl }
+            ]
+      ),
+      buildFaqSchema(SAFEPAY_FAQS)
     ]
-  });
+  };
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(utmHeadline)} | NullClear SafePay</title>
-  <meta name="description" content="${escapeHtml(subheadline)}" />
-  <meta property="og:title" content="${escapeHtml(utmHeadline)} | NullClear SafePay" />
-  <meta property="og:description" content="${escapeHtml(subheadline)}" />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://nullclear.com${v ? `/for/${v.slug}` : ""}" />
-  <meta property="og:image" content="https://nullclear.com/opengraph-image.png" />
+  ${renderSeoHeadTags({
+    title: seoTitle,
+    description: seoDescription,
+    canonicalUrl,
+    robots: options.utmTerm ? "noindex, follow" : undefined,
+    jsonLd
+  })}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
-  <script type="application/ld+json">${jsonLd}</script>
   <style>
     :root {
       --bg: #FAF9F7;
@@ -476,10 +530,10 @@ export function renderComLandingHtml(options: {
       line-height: 1.6;
     }
 
-    /* 3-Column Commercial Use Cases */
+    /* 2x2 Commercial Use Cases */
     .cases-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, 1fr);
       gap: 20px;
       margin-top: 36px;
     }
@@ -666,6 +720,10 @@ export function renderComLandingHtml(options: {
       .com-header-right .btn { display: none; }
       .dev-bridge { padding: 28px 22px; }
     }
+    ${SHARED_JUMP_NAV_CSS}
+    .page-jump-link:hover { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+    .faq-item-com { background: var(--surface); border-color: var(--border); }
+    .faq-q { color: var(--ink); }
   </style>
 </head>
 <body>
@@ -873,6 +931,18 @@ export function renderComLandingHtml(options: {
       </div>
     </section>
 
+    ${renderPageJumpNav(
+      [
+        { id: "create-escrow", label: "Create Escrow" },
+        { id: "how-it-works", label: "How It Works" },
+        { id: "use-cases", label: "Use Cases" },
+        { id: "calculator", label: "Pricing & Comparison" },
+        { id: "redaction-studio", label: "Redaction Studio" },
+        { id: "faq", label: "FAQ" }
+      ],
+      "com"
+    )}
+
     <!-- How Non-Custodial Settlement Works -->
     <section id="how-it-works" class="section">
       <div class="eyebrow">SETTLEMENT ARCHITECTURE</div>
@@ -931,7 +1001,18 @@ export function renderComLandingHtml(options: {
 
         <article class="case-card">
           <div>
-            <div class="case-kicker">03 &middot; CODEBASES &amp; ASSETS</div>
+            <div class="case-kicker">03 &middot; AI &amp; AGENT WORK</div>
+            <h3 class="case-title">AI Bounties</h3>
+            <p style="font-size:14px;color:var(--muted);margin-top:10px;">
+              Verify model weights, structured evaluation sets, and live API SLAs with built-in Canonical LLM Refusal protection and instant Base USDC settlement.
+            </p>
+          </div>
+          <a href="/for/ai-bounties" class="case-link">Explore AI Bounty Escrow &rarr;</a>
+        </article>
+
+        <article class="case-card">
+          <div>
+            <div class="case-kicker">04 &middot; CODEBASES &amp; ASSETS</div>
             <h3 class="case-title">OTC Digital</h3>
             <p style="font-size:14px;color:var(--muted);margin-top:10px;">
               Replace custodial Telegram middlemen with deterministic SHA-256 deliverable seals and institutional 0.75% pricing on Base USDC settlements over $10,000.
@@ -1030,6 +1111,8 @@ carol.cto@base.org,Base Ecosystem,sk_live_555666777aaaa,890000</textarea>
       </div>
     </section>
 
+    ${renderFaqSection(SAFEPAY_FAQS, { eyebrow: "SAFEPAY FAQ", heading: "Frequently Asked Questions", variant: "com" })}
+
     <!-- Bridge to Developer Infrastructure (Compact Dark-Card Callout) -->
     <section style="padding: 64px 0 16px;">
       <div class="dev-bridge">
@@ -1071,6 +1154,8 @@ carol.cto@base.org,Base Ecosystem,sk_live_555666777aaaa,890000</textarea>
         <div>
           <div class="footer-heading">SafePay</div>
           <ul class="footer-links">
+            <li><a href="/">Polymarket Guard Hub</a></li>
+            <li><a href="/safepay">SafePay Escrow Home</a></li>
             <li><a href="/for/freelancers">Freelancers</a></li>
             <li><a href="/for/data-brokers">Data Brokers</a></li>
             <li><a href="/for/ai-bounties">AI Bounties</a></li>

@@ -2,6 +2,7 @@
 import { SAFEPAY_TREASURY_ADDRESS } from "@nullclear/shared";
 import { getArbiterStore, type Env } from "../env.js";
 import { getTrendingScans } from "../services/forensics-engine.js";
+import { buildRobotsTxt, LLMS_CACHE_CONTROL } from "../services/llms-robots.js";
 import { CLAUDE_AGENTS_MD_RULE_SNIPPET } from "./forensics.js";
 import { renderComLandingHtml } from "../ui/com-landing.js";
 
@@ -32,8 +33,8 @@ export const SAFEPAY_VERTICALS: Record<string, VerticalConfig> = {
     defaultPreset: "archive",
     bullets: [
       "Verify required repository files (package.json, src/, Dockerfile, README.md) at the edge",
-      "Client sees verified file tree + SHA-256 manifest before funds moveâ€”zero source code theft risk",
-      "1.0% flat fee vs Upwork's 10â€“20% commission"
+      "Client sees verified file tree + SHA-256 manifest before funds move, with zero source code theft risk",
+      "1.0% flat fee vs Upwork's 10-20% commission"
     ]
   },
   "data-brokers": {
@@ -79,7 +80,7 @@ export const SAFEPAY_VERTICALS: Record<string, VerticalConfig> = {
     defaultMode: "FILE_ARCHIVE",
     defaultPreset: "sha256",
     bullets: [
-      "Zero smart contract custody riskâ€”USDC stays in buyer's wallet until verified",
+      "Zero smart contract custody risk: USDC stays in buyer's wallet until verified",
       "Dual EIP-3009 atomic settlement on Base Mainnet (8453)",
       "0.75% institutional whale rate on OTC deals over $10,000 USDC"
     ]
@@ -108,8 +109,10 @@ export function renderSafePayDealRoomHtml(dealId: string): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Deal Room ${escapeHtml(dealId)} | NullClear SafePay Zero-Custody Escrow</title>
+  <title>Deal Room ${escapeHtml(dealId)} | NullClear SafePay</title>
   <meta name="description" content="Zero-Custody Cryptographic Deliverable Escrow on Base Mainnet. Funds remain in the buyer's wallet until deterministic edge verification passes." />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="canonical" href="https://nullclear.com/deal/${escapeHtml(encodeURIComponent(dealId))}" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
@@ -740,7 +743,7 @@ safepayWebRouter.get("/sitemap.xml", async (c) => {
   const trending = await getTrendingScans(c.env, undefined, 25);
   const urls = [
     "https://nullclear.com/",
-    "https://nullclear.com/x402",
+    "https://nullclear.com/safepay",
     "https://nullclear.com/for/freelancers",
     "https://nullclear.com/for/data-brokers",
     "https://nullclear.com/for/ai-bounties",
@@ -764,14 +767,8 @@ ${urls
 });
 
 safepayWebRouter.get("/robots.txt", (c) => {
-  const txt = `User-agent: *
-Allow: /
-Allow: /for/freelancers
-Allow: /for/data-brokers
-Allow: /for/ai-bounties
-Allow: /for/otc-digital
-Sitemap: https://nullclear.com/sitemap.xml
-`;
-  c.header("Content-Type", "text/plain; charset=utf-8");
-  return c.body(txt);
+  return c.body(buildRobotsTxt("nullclear.com"), 200, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": LLMS_CACHE_CONTROL
+  });
 });

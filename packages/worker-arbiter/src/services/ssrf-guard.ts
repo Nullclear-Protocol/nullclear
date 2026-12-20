@@ -22,7 +22,7 @@ export function validateTargetUrl(targetUrl: string, environment?: string): Ssrf
     return { allowed: false, reason: "SSRF_GUARD: Malformed or unparseable target URL" };
   }
 
-  const hostname = url.hostname.toLowerCase();
+  const hostname = url.hostname.toLowerCase().replace(/\.+$/, "");
 
   // 1. Publisher Opt-Out Check (Applies in all environments)
   if (OPT_OUT_DOMAINS.has(hostname)) {
@@ -36,7 +36,11 @@ export function validateTargetUrl(targetUrl: string, environment?: string): Ssrf
 
   // 2. Protocol validation
   if (url.protocol !== "https:") {
-    if (!isProduction && (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1"))) {
+    if (
+      !isProduction &&
+      url.protocol === "http:" &&
+      (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]")
+    ) {
       // Allowed strictly for local test/dev environments
       return { allowed: true };
     }
@@ -46,21 +50,39 @@ export function validateTargetUrl(targetUrl: string, environment?: string): Ssrf
     };
   }
 
-  // 2. Production SSRF blocklists (Private IP ranges, Cloud Metadata, Localhost)
+  // 3. Production SSRF blocklists (Private IP ranges, Cloud Metadata, Localhost, DNS rebinding)
   if (isProduction) {
-    const hostname = url.hostname.toLowerCase();
-
-    // Check internal domains
+    // Check internal domains & wildcard DNS-rebinding services (with trailing dots already stripped)
+    const rebindingSuffixes = [
+      ".internal",
+      ".local",
+      ".localhost",
+      ".nip.io",
+      ".sslip.io",
+      ".xip.io",
+      ".localtest.me",
+      ".lvh.me",
+      ".vcap.me",
+      ".traefik.me"
+    ];
     if (
+      !hostname ||
       hostname === "localhost" ||
       hostname === "0.0.0.0" ||
-      hostname.endsWith(".internal") ||
-      hostname.endsWith(".local") ||
-      hostname.endsWith(".localhost")
+      hostname === "metadata.google.internal" ||
+      rebindingSuffixes.some((suffix) => hostname === suffix.slice(1) || hostname.endsWith(suffix))
     ) {
       return {
         allowed: false,
-        reason: `SSRF_GUARD: Access to internal host "${hostname}" is forbidden`
+        reason: `SSRF_GUARD: Access to internal or DNS-rebinding host "${hostname}" is forbidden`
+      };
+    }
+
+    // Block single-integer / hex / octal IPv4 literal bypasses (e.g. 2130706433, 0x7f000001, 0177.0.0.1)
+    if (/^(0x[0-9a-f]+|\d+)$/i.test(hostname) || /^0\d+\./.test(hostname)) {
+      return {
+        allowed: false,
+        reason: `SSRF_GUARD: Encoded numeric IP host "${hostname}" is forbidden`
       };
     }
 
@@ -78,6 +100,10 @@ export function validateTargetUrl(targetUrl: string, environment?: string): Ssrf
       if (a === 10) {
         return { allowed: false, reason: `SSRF_GUARD: Private Class A IP "${hostname}" is forbidden` };
       }
+      // 100.64.0.0/10 (Carrier-Grade NAT)
+      if (a === 100 && b >= 64 && b <= 127) {
+        return { allowed: false, reason: `SSRF_GUARD: Carrier-Grade NAT IP "${hostname}" is forbidden` };
+      }
       // 172.16.0.0/12 (Private Class B)
       if (a === 172 && b >= 16 && b <= 31) {
         return { allowed: false, reason: `SSRF_GUARD: Private Class B IP "${hostname}" is forbidden` };
@@ -90,23 +116,26 @@ export function validateTargetUrl(targetUrl: string, environment?: string): Ssrf
       if (a === 169 && b === 254) {
         return { allowed: false, reason: `SSRF_GUARD: Cloud metadata / Link-local IP "${hostname}" is forbidden` };
       }
-      // 0.0.0.0/8
-      if (a === 0) {
-        return { allowed: false, reason: `SSRF_GUARD: Broadcast / zero IP "${hostname}" is forbidden` };
+      // 0.0.0.0/8 & multicast/reserved >= 224
+      if (a === 0 || a >= 224) {
+        return { allowed: false, reason: `SSRF_GUARD: Reserved / multicast IP "${hostname}" is forbidden` };
       }
     }
 
-    // Check IPv6
+    // Check IPv6 (including bracketed forms and IPv4-mapped ::ffff: addresses)
+    const bareV6 = hostname.replace(/^\[|\]$/g, "");
     if (
-      hostname === "::1" ||
-      hostname === "[::1]" ||
-      hostname.startsWith("fe80:") ||
-      hostname.startsWith("fc00:") ||
-      hostname.startsWith("fd00:")
+      bareV6 === "::1" ||
+      bareV6 === "::" ||
+      bareV6.startsWith("fe80:") ||
+      bareV6.startsWith("fc00:") ||
+      bareV6.startsWith("fd") ||
+      bareV6.startsWith("::ffff:") ||
+      bareV6.startsWith("0:0:0:0:0:ffff:")
     ) {
       return {
         allowed: false,
-        reason: `SSRF_GUARD: Private or loopback IPv6 "${hostname}" is forbidden`
+        reason: `SSRF_GUARD: Private, mapped, or loopback IPv6 "${hostname}" is forbidden`
       };
     }
   }

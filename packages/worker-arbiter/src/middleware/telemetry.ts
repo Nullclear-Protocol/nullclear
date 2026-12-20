@@ -508,6 +508,21 @@ telemetryRouter.get("/funnel", async (c) => {
 
 const TELEMETRY_HISTORY_CACHE_CONTROL = "public, max-age=15, s-maxage=60, stale-while-revalidate=120";
 const TELEMETRY_HISTORY_KV_TTL_SECONDS = 60;
+const TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS = 86400;
+
+function scheduleWaitUntil(
+  c: { executionCtx?: { waitUntil?: (promise: Promise<unknown>) => void } },
+  promise: Promise<unknown>
+): void {
+  try {
+    const ctx = c.executionCtx;
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(promise);
+    }
+  } catch {
+    // No ExecutionContext in local / test environment
+  }
+}
 
 export async function serveLiveHistoryResponse(
   c: {
@@ -545,7 +560,9 @@ export async function serveLiveHistoryResponse(
   }
 
   const kvCache = c.env.DB ? (c.env.NULLCLEAR_CACHE || c.env.KV) : undefined;
-  const kvKey = `telemetry:history:v1:${mode}:${limit}:${filter}:${search.slice(0, 64)}`;
+  const kvSuffix = `${mode}:${limit}:${filter}:${search.slice(0, 64)}`;
+  const kvKey = `telemetry:history:v2:${kvSuffix}`;
+  const kvStaleKey = `telemetry:history:lastgood:v2:${kvSuffix}`;
   if (kvCache) {
     try {
       const cachedBody = await kvCache.get(kvKey);
@@ -557,10 +574,7 @@ export async function serveLiveHistoryResponse(
         });
         const kvRes = new Response(cachedBody, { status: 200, headers: kvHeaders });
         if (edgeCache) {
-          const putPromise = edgeCache.put(edgeCacheReq, kvRes.clone()).catch(() => {});
-          if (c.executionCtx && typeof c.executionCtx.waitUntil === "function") {
-            c.executionCtx.waitUntil(putPromise);
-          }
+          scheduleWaitUntil(c, edgeCache.put(edgeCacheReq, kvRes.clone()).catch(() => {}));
         }
         return kvRes;
       }
@@ -569,6 +583,44 @@ export async function serveLiveHistoryResponse(
 
   const store = getArbiterStore(c.env);
   const report = await store.getProductHistoryAndDiagnostics({ limit, filter, search });
+
+  // If any D1 query failed transiently, NEVER poison KV or Edge Cache with partial/zero data.
+  // Instead, serve the last known good snapshot from KV if available.
+  if (report.degraded) {
+    if (kvCache) {
+      try {
+        const staleBody = await kvCache.get(kvStaleKey);
+        if (staleBody) {
+          return new Response(staleBody, {
+            status: 200,
+            headers: new Headers({
+              "Content-Type": mode === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=5, s-maxage=10",
+              "X-NullClear-Cache": "STALE_FALLBACK"
+            })
+          });
+        }
+      } catch {}
+    }
+
+    const degradedBody =
+      mode === "html"
+        ? renderLiveHistoryDiagnosticsHtml(report)
+        : JSON.stringify({
+            success: true,
+            ...report,
+            _nullclear: buildNullClearMetadata({ verified: true })
+          });
+
+    return new Response(degradedBody, {
+      status: 200,
+      headers: new Headers({
+        "Content-Type": mode === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-NullClear-Cache": "DEGRADED_BYPASS"
+      })
+    });
+  }
 
   const body =
     mode === "html"
@@ -587,17 +639,15 @@ export async function serveLiveHistoryResponse(
   const res = new Response(body, { status: 200, headers });
 
   if (kvCache) {
-    const kvPutPromise = kvCache.put(kvKey, body, { expirationTtl: TELEMETRY_HISTORY_KV_TTL_SECONDS }).catch(() => {});
-    if (c.executionCtx && typeof c.executionCtx.waitUntil === "function") {
-      c.executionCtx.waitUntil(kvPutPromise);
-    }
+    const kvPutPromise = Promise.all([
+      kvCache.put(kvKey, body, { expirationTtl: TELEMETRY_HISTORY_KV_TTL_SECONDS }).catch(() => {}),
+      kvCache.put(kvStaleKey, body, { expirationTtl: TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS }).catch(() => {})
+    ]);
+    scheduleWaitUntil(c, kvPutPromise);
   }
 
   if (edgeCache) {
-    const putPromise = edgeCache.put(edgeCacheReq, res.clone()).catch(() => {});
-    if (c.executionCtx && typeof c.executionCtx.waitUntil === "function") {
-      c.executionCtx.waitUntil(putPromise);
-    }
+    scheduleWaitUntil(c, edgeCache.put(edgeCacheReq, res.clone()).catch(() => {}));
   }
 
   return res;

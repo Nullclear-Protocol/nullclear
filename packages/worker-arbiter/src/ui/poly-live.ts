@@ -6,6 +6,28 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const LIVE_FAQS: FaqItem[] = [
+  {
+    question: "How does NullClear classify a whale fill as COPYABLE vs PASS?",
+    answer:
+      "Each $1,500+ fill is checked against live CLOB V2 ask depth and 2026 category taker fees. Fills with low live Copy-Tax pass as COPYABLE; high-slippage or high-fee chases are flagged as PASS."
+  },
+  {
+    question: "How do I stream alerts to Discord or my trading bot?",
+    answer:
+      "Save any HTTPS webhook URL (Discord embed or JSON) inside your Terminal Policy config at /terminal#byo-webhook with zero private-key custody."
+  }
+];
 
 const LIVE_CATEGORIES = [
   { key: "all", label: "All Categories" },
@@ -29,8 +51,29 @@ function formatAgo(ts: number): string {
 export function renderPolyLiveHtml(
   alerts: LiveWhaleAlertRecord[],
   activeCategory = "all",
-  activeVerdict = "ALL"
+  activeVerdict = "ALL",
+  noindex = false
 ): string {
+  const title = "Live Polymarket Whale Feed & Copy Verdicts | NullClear";
+  const description =
+    "Real-time feed of $1,500+ Polymarket whale fills scored against live CLOB V2 books and 2026 taker fees. Filter COPYABLE fills or connect webhooks.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        name: "NullClear Live Polymarket Whale Feed",
+        applicationCategory: "FinanceApplication",
+        operatingSystem: "Web",
+        url: `${CANONICAL_COM_ORIGIN}/live`
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "Live Whale Feed", url: `${CANONICAL_COM_ORIGIN}/live` }
+      ]),
+      buildFaqSchema(LIVE_FAQS)
+    ]
+  };
   const catPills = LIVE_CATEGORIES.map(
     (c) =>
       `<a href="/live?category=${c.key}&verdict=${encodeURIComponent(activeVerdict)}" class="btn btn-sm ${
@@ -89,11 +132,13 @@ export function renderPolyLiveHtml(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Polymarket Whale Feed &amp; Real-Time Copy-Tax Verdicts | NullClear</title>
-  <meta name="description" content="Live Cloudflare Edge feed of $1,500+ Polymarket whale fills scored against live CLOB V2 books and 2026 category taker fees. Filter COPYABLE fills or connect your own Discord/JSON webhook." />
-  <meta property="og:title" content="Live Polymarket Whale Feed &amp; Copy-Tax Verdicts | NullClear" />
-  <meta property="og:description" content="Real-time Polymarket whale trades with live CLOB slippage, 2026 fee drag, and COPYABLE vs PASS verdicts. Zero Telegram required — BYO Webhook supported." />
-  <meta property="og:url" content="https://nullclear.com/live" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/live`,
+    robots: noindex ? "noindex, follow" : undefined,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>${POLY_SHELL_CSS}</style>
 </head>
@@ -117,7 +162,16 @@ export function renderPolyLiveHtml(
       </div>
     </div>
 
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:20px 0 16px;">
+    ${renderPageJumpNav(
+      [
+        { id: "feed", label: "Live Whale Fills" },
+        { id: "alerts", label: "Email & BYO Webhooks" },
+        { id: "faq", label: "FAQ" }
+      ],
+      "poly"
+    )}
+
+    <div id="feed" class="scroll-mt-24" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:20px 0 16px;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         ${catPills}
       </div>
@@ -150,7 +204,7 @@ export function renderPolyLiveHtml(
     </div>
 
     <!-- Email Digest + BYO Webhook Strip -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px;">
+    <div id="alerts" class="scroll-mt-24" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px;">
       <div class="card" style="border-color:var(--emerald-border);">
         <div class="eyebrow">EMAIL WHALE WATCHLIST</div>
         <h2 style="font-size:17px;font-weight:700;margin-top:4px;">Get Copyable Whale Digests by Email</h2>
@@ -173,6 +227,8 @@ export function renderPolyLiveHtml(
         <a href="/terminal#byo-webhook" class="btn btn-secondary btn-sm">Open Webhook Settings in Terminal &rarr;</a>
       </div>
     </div>
+
+    ${renderFaqSection(LIVE_FAQS, { eyebrow: "LIVE FEED FAQ", heading: "Frequently Asked Questions", variant: "poly" })}
   </main>
 
   ${renderPolyFooter()}

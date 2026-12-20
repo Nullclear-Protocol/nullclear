@@ -12,6 +12,12 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "./seo.js";
 
 export interface TerminalInitialParams {
   copyWhale?: string;
@@ -23,6 +29,7 @@ export interface TerminalInitialParams {
   makerOnly?: boolean;
   mode?: "paper" | "live";
   liveAutocopyEnabled: boolean;
+  noindex?: boolean;
 }
 
 export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
@@ -35,14 +42,39 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
   const defaultPrice = init.price || "0.340";
   const defaultSize = init.size || "50";
   const defaultMode = init.mode === "live" ? "live" : "paper";
+  const title = "Guarded Polymarket Paper & Live Terminal | NullClear";
+  const description =
+    "Run Paper Mode free or non-custodial Polymarket CLOB V2 trades with EIP-712 spend caps, slippage locks, 2026 fee guards, and verifiable receipts.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        name: "NullClear Guarded Polymarket Terminal",
+        applicationCategory: "FinanceApplication",
+        operatingSystem: "Web, Polygon CLOB V2",
+        url: `${CANONICAL_COM_ORIGIN}/terminal`,
+        offers: { "@type": "Offer", price: "0.00", priceCurrency: "USD" }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "Guarded Terminal", url: `${CANONICAL_COM_ORIGIN}/terminal` }
+      ])
+    ]
+  };
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Guarded Polymarket Terminal (Paper &amp; Non-Custodial Live) | NullClear</title>
-  <meta name="description" content="Execute or simulate Polymarket CLOB V2 trades through NullClear's non-custodial EIP-712 Policy Co-Signer. Hard spend caps, slippage locks, 2026 fee guards, and verifiable public receipts." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/terminal`,
+    robots: init.noindex ? "noindex, follow" : undefined,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>
     ${POLY_SHELL_CSS}
@@ -101,6 +133,17 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
       <span class="pill pill-info">Autocopy Flag: ${init.liveAutocopyEnabled ? "ENABLED" : "OFF (Safe Default)"}</span>
     </div>
 
+    ${renderPageJumpNav(
+      [
+        { id: "policy", label: "EIP-712 Risk Policy" },
+        { id: "byo-webhook", label: "BYO Webhooks" },
+        { id: "order-ticket", label: "Guarded Order Ticket" },
+        { id: "dodged-bullets", label: "Dodged Bullets Ledger" },
+        { id: "receipts", label: "Policy Receipts" }
+      ],
+      "poly"
+    )}
+
     <!-- Live Paper / Guardrail Telemetry Strip -->
     <div class="kpi-strip">
       <div class="card-muted">
@@ -123,7 +166,7 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
 
     <div class="term-layout">
       <!-- Left: Policy Guardrail Configuration (Stored in D1 poly_policies) -->
-      <div class="card">
+      <div id="policy" class="card scroll-mt-24">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <div>
             <div class="eyebrow">HARD GUARDRAILS (D1 poly_policies)</div>
@@ -228,7 +271,7 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
       </div>
 
       <!-- Right: Guarded Order Execution Panel -->
-      <div class="card">
+      <div id="order-ticket" class="card scroll-mt-24">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
           <div>
             <div class="eyebrow">PRE-SIGN POLICY EVALUATION &amp; RECEIPT ENGINE</div>
@@ -340,7 +383,7 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
     </div>
 
     <!-- Dodged Bullets Counterfactual Ledger -->
-    <div class="card" style="margin-top:20px;border-color:var(--emerald-border);">
+    <div id="dodged-bullets" class="card scroll-mt-24" style="margin-top:20px;border-color:var(--emerald-border);">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div>
           <div class="eyebrow">COUNTERFACTUAL PROTECTION PROOF</div>
@@ -368,7 +411,7 @@ export function renderPolyTerminalHtml(init: TerminalInitialParams): string {
       </div>
     </div>
 
-    <div class="card" style="margin-top:20px;">
+    <div id="receipts" class="card scroll-mt-24" style="margin-top:20px;">
       <div class="eyebrow">PUBLIC CRYPTOGRAPHIC AUDIT TRAIL (nullclear.dev/receipt/[id])</div>
       <h2 style="font-size:17px;font-weight:700;margin:4px 0 12px;">Policy Evaluation Receipts (Allowed &amp; Blocked)</h2>
       <div class="table-wrap">

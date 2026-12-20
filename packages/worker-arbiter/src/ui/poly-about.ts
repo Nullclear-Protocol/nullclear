@@ -1,13 +1,45 @@
-import { POLY_SHELL_CSS, renderPolyFooter, renderPolyHeader } from "./poly-shell.js";
+import { POLY_FONTS_HEAD, POLY_SHELL_CSS, renderPolyFooter, renderPolyHeader } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  buildOrganizationEntity,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "./seo.js";
 
 export function renderPolyAboutHtml(): string {
+  const title = "About, Operator & Security Architecture | NullClear";
+  const description =
+    "Who operates NullClear, how non-custodial Polymarket pre-trade checks work, what is never signed, and our 2026 Polymarket fee methodology.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationEntity(CANONICAL_COM_ORIGIN),
+      {
+        "@type": "AboutPage",
+        name: title,
+        description,
+        url: `${CANONICAL_COM_ORIGIN}/about`,
+        mainEntity: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "About & Security", url: `${CANONICAL_COM_ORIGIN}/about` }
+      ])
+    ]
+  };
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>About, Operator &amp; Security Architecture | NullClear</title>
-  <meta name="description" content="Who operates NullClear, how our non-custodial Polymarket pre-trade guardrail works, what is and is not signed, and our 2026 Polymarket fee methodology." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/about`,
+    jsonLd
+  })}
+  ${POLY_FONTS_HEAD}
   <style>${POLY_SHELL_CSS}
     .about-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px; margin-bottom: 20px; }
     .about-card h2 { font-size: 20px; margin-bottom: 12px; color: var(--text); }
@@ -30,7 +62,17 @@ export function renderPolyAboutHtml(): string {
       </p>
     </div>
 
-    <section class="about-card">
+    ${renderPageJumpNav(
+      [
+        { id: "operator", label: "Operator" },
+        { id: "custody", label: "Zero Custody" },
+        { id: "methodology", label: "2026 Fee Methodology" },
+        { id: "disclosure", label: "Risk Disclosure" }
+      ],
+      "poly"
+    )}
+
+    <section id="operator" class="about-card scroll-mt-24">
       <h2>1. Who Operates NullClear</h2>
       <p>
         NullClear (<code class="mono">nullclear.com</code> and <code class="mono">nullclear.dev</code>) is built and operated independently by <strong>Mithqal Alfayez</strong>. The core protocol, Polymarket fee engine, and local copy-runner are open source on GitHub for independent inspection.
@@ -58,7 +100,7 @@ export function renderPolyAboutHtml(): string {
       </div>
     </section>
 
-    <section class="about-card">
+    <section id="custody" class="about-card scroll-mt-24">
       <h2>2. Wallet Connection, Signing &amp; Custody (What Users Hand Over)</h2>
       <ul>
         <li><strong>Free analytics &amp; Paper Mode (<code class="mono">/leaderboard</code>, <code class="mono">/whale/:address</code>, <code class="mono">/calculator</code>, <code class="mono">/live</code>, <code class="mono">/terminal</code>):</strong> Require <strong>zero wallet connection, zero login, and zero message signing</strong>. Anyone can paste a public Polygon address or simulate trades without connecting a wallet.</li>
@@ -68,7 +110,7 @@ export function renderPolyAboutHtml(): string {
       </ul>
     </section>
 
-    <section class="about-card">
+    <section id="methodology" class="about-card scroll-mt-24">
       <h2>3. 2026 Polymarket Fee &amp; Slippage Audit Methodology</h2>
       <ul>
         <li><strong>Live metadata first:</strong> Whenever Polymarket's live CLOB / Gamma API returns an explicit market <code class="mono">fee_rate</code>, NullClear uses that exact live rate.</li>
@@ -77,7 +119,7 @@ export function renderPolyAboutHtml(): string {
       </ul>
     </section>
 
-    <section class="about-card">
+    <section id="disclosure" class="about-card scroll-mt-24">
       <h2>4. Terms &amp; Risk Disclosure</h2>
       <p>
         NullClear is an independent analytics and pre-trade risk-check software tool. Nothing on <code class="mono">nullclear.com</code> or <code class="mono">nullclear.dev</code> is financial, investment, or legal advice. Prediction market trading involves risk of loss. Live Polymarket International execution checks enforce Polymarket's published regional restrictions (including US, UK, France, and Ontario).

@@ -8,33 +8,71 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildFaqSchema,
+  buildOrganizationEntity,
+  buildWebSiteEntity,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const POLY_HOME_FAQS: FaqItem[] = [
+  {
+    question: "How does NullClear calculate Polymarket Copy-Tax?",
+    answer:
+      "NullClear applies the 2026 Polymarket fee formula shares * feeRate * price * (1 - price) across each whale's category mix (5% Sports/Elections/5m Crypto, 1% Macro, 0% Geopolitics) plus fill-delay slippage (0.5c, 1.0c, 2.0c) to compute Net Copier PnL."
+  },
+  {
+    question: "Does NullClear ever store my private key or Polymarket API secret?",
+    answer:
+      "No. NullClear is 100% non-custodial. Audits, leaderboard, live feed, and Paper Mode require zero login or wallet connection, and live CLOB V2 orders are signed locally by your own wallet or scoped POLY_1271 session key."
+  },
+  {
+    question: "How can I copy whales without paying taker fees?",
+    answer:
+      "Enable Maker-Only (postOnly) mode in the Guarded Terminal so your orders rest as 0%-fee maker bids instead of crossing the spread as taker chases."
+  },
+  {
+    question: "Is there a free tier before buying a USDC pass?",
+    answer:
+      "Yes. The Whale Reality Auditor, 2026 Fee & Copy-Tax Calculator, Copyable Whale Leaderboard, Live Feed, and Paper Copy Terminal are completely free with zero login."
+  }
+];
 
 export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
-  const jsonLd = JSON.stringify({
+  const title = "NullClear | Polymarket Copy-Tax Auditor & Guarded Terminal";
+  const description =
+    "Audit any Polymarket whale's true PnL after 2026 taker fees and fill delay. Simulate or copy trades with non-custodial EIP-712 caps and zero key risk.";
+  const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
+      buildOrganizationEntity(CANONICAL_COM_ORIGIN),
+      buildWebSiteEntity(CANONICAL_COM_ORIGIN, "NullClear Polymarket Guard & SafePay", description),
       {
         "@type": "FinancialProduct",
         name: "NullClear Policy-Guarded Polymarket Execution",
-        url: "https://nullclear.com",
-        description:
-          "Audit any Polymarket whale's true PnL after 2026 taker fees and fill delay. Copy or automate trades with non-custodial EIP-712 spend caps, slippage locks, and zero withdrawal risk.",
-        provider: {
-          "@type": "Organization",
-          name: "NullClear Organization",
-          url: "https://nullclear.com",
-          email: "ops@nullclear.dev",
-          sameAs: ["https://nullclear.dev", "https://github.com/Nullclear-Protocol/nullclear"]
-        }
+        url: `${CANONICAL_COM_ORIGIN}/`,
+        description,
+        provider: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
       },
       {
         "@type": "SoftwareApplication",
         name: "NullClear Polymarket Copy-Tax Auditor & Guarded Terminal",
         applicationCategory: "FinanceApplication",
-        operatingSystem: "Web, Polygon CLOB V2 (Chain 137, pUSD)"
-      }
+        operatingSystem: "Web, Polygon CLOB V2 (Chain 137, pUSD)",
+        url: `${CANONICAL_COM_ORIGIN}/`,
+        offers: {
+          "@type": "Offer",
+          price: "0.00",
+          priceCurrency: "USD"
+        }
+      },
+      buildFaqSchema(POLY_HOME_FAQS)
     ]
-  });
+  };
 
   const whaleChips = seededWhales
     .slice(0, 5)
@@ -57,14 +95,13 @@ export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear — Stop Losing to Polymarket Copy-Tax &amp; Custodial Bot Hacks</title>
-  <meta name="description" content="Audit any Polymarket whale's true PnL after 2026 taker fees and fill delay. Automate or copy trades with non-custodial EIP-712 spend caps, slippage locks, and zero withdrawal risk." />
-  <meta property="og:title" content="Stop Losing to Polymarket Copy-Tax &amp; Custodial Bot Hacks | NullClear" />
-  <meta property="og:description" content="Audit any whale's true PnL after 2026 taker fees and fill delay. Non-custodial EIP-712 spend caps, slippage locks, and zero withdrawal risk." />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://nullclear.com/" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/`,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
-  <script type="application/ld+json">${jsonLd}</script>
   <style>
     ${POLY_SHELL_CSS}
     .hero { padding: 60px 0 46px; text-align: center; max-width: 880px; margin: 0 auto; }
@@ -174,8 +211,19 @@ export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
       </div>
     </section>
 
+    ${renderPageJumpNav(
+      [
+        { id: "guarantees", label: "Zero-Custody Guarantees" },
+        { id: "tools", label: "Free Tools" },
+        { id: "live-alerts", label: "Live Feed & Watchlist" },
+        { id: "safepay-escrow", label: "SafePay Escrow" },
+        { id: "faq", label: "FAQ" }
+      ],
+      "poly"
+    )}
+
     <!-- 3-Card Value Strip -->
-    <section class="value-grid" aria-label="Core Security & Alpha Guarantees">
+    <section id="guarantees" class="value-grid scroll-mt-24" aria-label="Core Security & Alpha Guarantees">
       <div class="card">
         <div class="pill pill-safe" style="margin-bottom:12px;">01 &middot; ZERO CUSTODY</div>
         <h2 style="font-size:18px;font-weight:700;margin-bottom:8px;">Zero Custody / No Private Key Storage</h2>
@@ -200,7 +248,7 @@ export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
     </section>
 
     <!-- Free High-Intent Funnel Strip -->
-    <section style="margin-top:52px;">
+    <section id="tools" class="scroll-mt-24" style="margin-top:52px;">
       <div class="eyebrow">FREE POLYMARKET UTILITIES &middot; ZERO LOGIN</div>
       <h2 style="font-size:26px;font-weight:800;letter-spacing:-0.02em;margin-top:6px;">Start with Proof, Not Blind Trust</h2>
       <div class="tools-grid">
@@ -232,7 +280,7 @@ export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
     </section>
 
     <!-- Live Feed & Email Alerts Strip -->
-    <section class="card" style="margin-top:44px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:20px;border-color:var(--emerald-border);">
+    <section id="live-alerts" class="card scroll-mt-24" style="margin-top:44px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:20px;border-color:var(--emerald-border);">
       <div style="max-width:620px;">
         <div class="eyebrow">LIVE WHALE FEED &amp; BYO WEBHOOKS</div>
         <h3 style="font-size:20px;font-weight:800;margin-top:4px;">Real-Time Polymarket Whale Feed &amp; Email Watchlist</h3>
@@ -246,6 +294,26 @@ export function renderPolyHomeHtml(seededWhales: AuditedWhaleRecord[]): string {
         <div id="leadMsg" class="mono" style="width:100%;font-size:11.5px;color:var(--emerald);"></div>
       </form>
     </section>
+
+    <!-- SafePay Non-Custodial Escrow Hub Cross-Link -->
+    <section id="safepay-escrow" class="card scroll-mt-24" style="margin-top:28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:18px;">
+      <div style="max-width:620px;">
+        <div class="eyebrow">BASE MAINNET USDC ESCROW &middot; 1.0% FLAT FEE</div>
+        <h2 style="font-size:20px;font-weight:800;margin-top:4px;">NullClear SafePay Deliverable Escrow</h2>
+        <p style="font-size:13.5px;color:var(--muted);margin-top:6px;">
+          Create zero-custody EIP-3009 payment links for datasets, codebases, AI bounties, and OTC digital assets with edge verification in under 140ms.
+        </p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="/safepay" class="btn btn-primary btn-sm">Open SafePay Escrow</a>
+        <a href="/for/freelancers" class="btn btn-secondary btn-sm">Freelancers</a>
+        <a href="/for/data-brokers" class="btn btn-secondary btn-sm">Data Brokers</a>
+        <a href="/for/ai-bounties" class="btn btn-secondary btn-sm">AI Bounties</a>
+        <a href="/for/otc-digital" class="btn btn-secondary btn-sm">OTC Digital</a>
+      </div>
+    </section>
+
+    ${renderFaqSection(POLY_HOME_FAQS, { eyebrow: "POLYMARKET GUARD FAQ", heading: "Frequently Asked Questions", variant: "poly" })}
   </main>
 
   ${renderPolyFooter()}

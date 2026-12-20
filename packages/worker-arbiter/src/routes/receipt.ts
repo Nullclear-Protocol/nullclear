@@ -117,8 +117,10 @@ function renderReceiptHtml(record: ClearingRecord): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Clearing Receipt ${escapeHtml(data.id)} — ${escapeHtml(data.statusBadge)}</title>
-  <meta name="description" content="Public cryptographic clearing receipt ${escapeHtml(data.id)} on ${escapeHtml(data.networkLabel)} — ${escapeHtml(data.statusBadge)}." />
+  <title>NullClear Clearing Receipt ${escapeHtml(data.id)} | ${escapeHtml(data.statusBadge)}</title>
+  <meta name="description" content="Public cryptographic clearing receipt ${escapeHtml(data.id)} on ${escapeHtml(data.networkLabel)} (${escapeHtml(data.statusBadge)})." />
+  <meta name="robots" content="noindex, follow" />
+  <link rel="canonical" href="https://nullclear.dev/receipt/${escapeHtml(encodeURIComponent(data.id))}" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     :root {
@@ -453,8 +455,10 @@ function renderPolyReceiptHtml(record: PolicyReceiptRecord): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Policy Receipt ${escapeHtml(data.id)} — ${escapeHtml(data.verdictLabel)}</title>
+  <title>NullClear Policy Receipt ${escapeHtml(data.id)} | ${escapeHtml(data.verdictLabel)}</title>
   <meta name="description" content="Verifiable NullClear Polymarket Policy Receipt (${escapeHtml(data.verdictLabel)}) for ${escapeHtml(record.marketTitle)}." />
+  <meta name="robots" content="noindex, follow" />
+  <link rel="canonical" href="https://nullclear.dev/receipt/${escapeHtml(encodeURIComponent(data.id))}" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     :root { --bg:#07090E; --surface:#0C1018; --surface-2:#111827; --border:rgba(255,255,255,0.09); --emerald:#10B981; --cyan:#38BDF8; --rose:#F43F5E; --text:#F8FAFC; --muted:#94A3B8; }

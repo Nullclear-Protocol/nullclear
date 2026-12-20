@@ -314,6 +314,7 @@ export interface PaymentDiagnosticsReport {
     }>;
   };
   events: EnrichedProductHistoryEvent[];
+  degraded?: boolean;
 }
 
 export interface TelemetryFunnelWindow {
@@ -1597,6 +1598,8 @@ const KNOWN_INDEXER_BOT_PATTERNS = [
   "10x402-monitor",
   "sml-authority-engine",
   "agensus-probe",
+  "fmf-tools-directory-verifier",
+  "apix402data-network-verifier",
   "nightshift-census",
   "ocean_observer",
   "taifoonharvester",
@@ -2002,11 +2005,19 @@ function buildPaymentDiagnosticsReport(params: {
   events: TrafficEventRecord[];
   freeTierRows: Array<{ clientKey: string; usageDate: string; callCount: number; updatedAt: number }>;
   clearings: ClearingRecord[];
+  clearingsTotals?: {
+    totalPassed: number;
+    totalVoided: number;
+    passed24h: number;
+    passed7d: number;
+    totalPassedAtomic: bigint;
+  } | null;
   activePrepaidPasses: number;
   totalPassCreditsRemaining: number;
   recentForensicScans: ForensicScanRecord[];
   dailySqlRows?: SqlAggregatedDayRow[];
   rolling24hSqlRow?: SqlAggregatedDayRow | null;
+  degraded?: boolean;
   options?: { limit?: number; filter?: string; search?: string };
 }): PaymentDiagnosticsReport {
   const now = Date.now();
@@ -2018,8 +2029,18 @@ function buildPaymentDiagnosticsReport(params: {
   const enrichedAll = params.events.map((e) => enrichTrafficEventDiagnostics(e));
   const passedClearings = params.clearings.filter((c) => c.status === "PASSED");
   const voidedClearings = params.clearings.filter((c) => c.status !== "PASSED");
-  const passedClearings24h = passedClearings.filter((c) => c.createdAt >= cutoff24h).length;
-  const passedClearings7d = passedClearings.filter((c) => c.createdAt >= cutoff7d).length;
+  const totalPassedClearings = params.clearingsTotals
+    ? params.clearingsTotals.totalPassed
+    : passedClearings.length;
+  const totalVoidedClearings = params.clearingsTotals
+    ? params.clearingsTotals.totalVoided
+    : voidedClearings.length;
+  const passedClearings24h = params.clearingsTotals
+    ? params.clearingsTotals.passed24h
+    : passedClearings.filter((c) => c.createdAt >= cutoff24h).length;
+  const passedClearings7d = params.clearingsTotals
+    ? params.clearingsTotals.passed7d
+    : passedClearings.filter((c) => c.createdAt >= cutoff7d).length;
 
   const initCounters = () => ({
     totalRequests: 0,
@@ -2313,7 +2334,7 @@ function buildPaymentDiagnosticsReport(params: {
 
   const headline =
     `Live Diagnostic Summary: Today ${activeCallersToday} unique agents made ${totalFreeCallsToday} free-tier product calls (peak caller: ${maxCallsBySingleCallerToday}/10 calls; ${callersHittingPaywallToday} hit the 10-call paywall). ` +
-    `Over 7d, ${c7d.executedFreeTier200 + c7d.publicScorecardReads} product calls succeeded for free, ${c7d.indexerBot402Probes.toLocaleString()} HTTP 402s were directory health-check bots, ${c7d.realAgentUnpaid402.toLocaleString()} were unfunded agent 402 challenges, and ${passedClearings.length} settled on-chain.`;
+    `Over 7d, ${c7d.executedFreeTier200 + c7d.publicScorecardReads} product calls succeeded for free, ${c7d.indexerBot402Probes.toLocaleString()} HTTP 402s were directory health-check bots, ${c7d.realAgentUnpaid402.toLocaleString()} were unfunded agent 402 challenges, and ${totalPassedClearings} settled on-chain.`;
 
   // Filter events for the real-time stream
   const filter = (params.options?.filter || "real_agents").toLowerCase();
@@ -2361,13 +2382,15 @@ function buildPaymentDiagnosticsReport(params: {
     });
   }
 
-  const totalClearedAtomic = passedClearings.reduce((acc, c) => {
-    try {
-      return acc + BigInt(c.amount || "0");
-    } catch {
-      return acc;
-    }
-  }, 0n);
+  const totalClearedAtomic = params.clearingsTotals
+    ? params.clearingsTotals.totalPassedAtomic
+    : passedClearings.reduce((acc, c) => {
+        try {
+          return acc + BigInt(c.amount || "0");
+        } catch {
+          return acc;
+        }
+      }, 0n);
   const totalClearedVolumeUsdc = (Number(totalClearedAtomic) / 1_000_000).toFixed(4);
 
   const productBreakdown = Array.from(prodMap.values()).sort(
@@ -2397,8 +2420,8 @@ function buildPaymentDiagnosticsReport(params: {
     },
     productBreakdown,
     ledgerSummary: {
-      totalPassedClearings: passedClearings.length,
-      totalVoidedClearings: voidedClearings.length,
+      totalPassedClearings,
+      totalVoidedClearings,
       totalClearedVolumeUsdc,
       activePrepaidPasses: params.activePrepaidPasses,
       totalPassCreditsRemaining: params.totalPassCreditsRemaining,
@@ -2414,7 +2437,8 @@ function buildPaymentDiagnosticsReport(params: {
         scannedAt: s.scannedAt
       }))
     },
-    events: filteredEvents.slice(0, limit)
+    events: filteredEvents.slice(0, limit),
+    ...(params.degraded ? { degraded: true } : {})
   };
 }
 
@@ -3208,15 +3232,18 @@ export class D1ArbiterStore implements IArbiterStore {
       SUM(CASE WHEN status = 400 AND (path LIKE '/v1/%' OR path LIKE '/rpc%') THEN 1 ELSE 0 END) as count_400
     `;
 
+    let hadD1Error = false;
+    const markDegraded = <T>(fallback: T) => () => {
+      hadD1Error = true;
+      return fallback;
+    };
+
+    // Wave 1: traffic_events queries (kept to 4 concurrent statements to avoid D1 overload)
     const [
       dailyAnd24hRes,
       realExecutedEventsRes,
       productEventsRes,
-      recentAllEventsRes,
-      freeTierRes,
-      clearings,
-      passesRes,
-      scans
+      recentAllEventsRes
     ] = await Promise.all([
       this.db
         .prepare(
@@ -3238,7 +3265,7 @@ export class D1ArbiterStore implements IArbiterStore {
         )
         .bind(cutoff24h, cutoff7d)
         .all<SqlAggregatedDayRow & { is_24h: number }>()
-        .catch(() => ({ results: [] as Array<SqlAggregatedDayRow & { is_24h: number }> })),
+        .catch(markDegraded({ results: [] as Array<SqlAggregatedDayRow & { is_24h: number }> })),
       this.db
         .prepare(
           `SELECT * FROM traffic_events
@@ -3267,7 +3294,7 @@ export class D1ArbiterStore implements IArbiterStore {
         )
         .bind(cutoff7d)
         .all<any>()
-        .catch(() => ({ results: [] as any[] })),
+        .catch(markDegraded({ results: [] as any[] })),
       this.db
         .prepare(
           `SELECT * FROM traffic_events
@@ -3291,27 +3318,58 @@ export class D1ArbiterStore implements IArbiterStore {
         )
         .bind(cutoff7d)
         .all<any>()
-        .catch(() => ({ results: [] as any[] })),
+        .catch(markDegraded({ results: [] as any[] })),
       this.db
         .prepare("SELECT * FROM traffic_events WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 300")
         .bind(cutoff24h)
         .all<any>()
-        .catch(() => ({ results: [] as any[] })),
+        .catch(markDegraded({ results: [] as any[] }))
+    ]);
+
+    // Wave 2: quota meters, clearings ledger + all-time aggregate, passes, and recent scans
+    const [
+      freeTierRes,
+      clearings,
+      clearingsAggRes,
+      passesRes,
+      scans
+    ] = await Promise.all([
       this.db
         .prepare(
           "SELECT client_key, usage_date, call_count, updated_at FROM free_tier_usage WHERE usage_date >= ? ORDER BY usage_date DESC, call_count DESC, updated_at DESC LIMIT 150"
         )
         .bind(cutoff14dDate)
         .all<{ client_key: string; usage_date: string; call_count: number; updated_at: number }>()
-        .catch(() => ({
-          results: [] as Array<{ client_key: string; usage_date: string; call_count: number; updated_at: number }>
-        })),
-      this.listRecentClearings(50).catch(() => []),
+        .catch(
+          markDegraded({
+            results: [] as Array<{ client_key: string; usage_date: string; call_count: number; updated_at: number }>
+          })
+        ),
+      this.listRecentClearings(20).catch(markDegraded([] as ClearingRecord[])),
+      this.db
+        .prepare(
+          `SELECT
+             COALESCE(SUM(CASE WHEN status = 'PASSED' THEN 1 ELSE 0 END), 0) as total_passed,
+             COALESCE(SUM(CASE WHEN status != 'PASSED' THEN 1 ELSE 0 END), 0) as total_voided,
+             COALESCE(SUM(CASE WHEN status = 'PASSED' AND created_at >= ? THEN 1 ELSE 0 END), 0) as passed_24h,
+             COALESCE(SUM(CASE WHEN status = 'PASSED' AND created_at >= ? THEN 1 ELSE 0 END), 0) as passed_7d,
+             COALESCE(SUM(CASE WHEN status = 'PASSED' THEN CAST(amount AS INTEGER) ELSE 0 END), 0) as total_passed_atomic
+           FROM clearings`
+        )
+        .bind(cutoff24h, cutoff7d)
+        .first<{
+          total_passed: number;
+          total_voided: number;
+          passed_24h: number;
+          passed_7d: number;
+          total_passed_atomic: number | string;
+        }>()
+        .catch(markDegraded(null)),
       this.db
         .prepare("SELECT COUNT(*) as total_passes, COALESCE(SUM(credits_remaining), 0) as total_credits FROM api_passes")
         .first<{ total_passes: number; total_credits: number }>()
-        .catch(() => ({ total_passes: 0, total_credits: 0 })),
-      this.listForensicScans(undefined, 15).catch(() => [])
+        .catch(markDegraded({ total_passes: 0, total_credits: 0 })),
+      this.listForensicScans(undefined, 15).catch(markDegraded([] as ForensicScanRecord[]))
     ]);
 
     const mergedMap = new Map<string, TrafficEventRecord>();
@@ -3388,15 +3446,33 @@ export class D1ArbiterStore implements IArbiterStore {
 
     const dailySqlRows = Array.from(dailyMap.values()).sort((a, b) => a.day.localeCompare(b.day));
 
+    const clearingsTotals = clearingsAggRes
+      ? {
+          totalPassed: Number(clearingsAggRes.total_passed || 0),
+          totalVoided: Number(clearingsAggRes.total_voided || 0),
+          passed24h: Number(clearingsAggRes.passed_24h || 0),
+          passed7d: Number(clearingsAggRes.passed_7d || 0),
+          totalPassedAtomic: (() => {
+            try {
+              return BigInt(Math.trunc(Number(clearingsAggRes.total_passed_atomic || 0)));
+            } catch {
+              return 0n;
+            }
+          })()
+        }
+      : null;
+
     return buildPaymentDiagnosticsReport({
       events: mergedEvents,
       freeTierRows,
       clearings,
+      clearingsTotals,
       activePrepaidPasses: Number(passesRes?.total_passes || 0),
       totalPassCreditsRemaining: Number(passesRes?.total_credits || 0),
       recentForensicScans: scans,
       dailySqlRows,
       rolling24hSqlRow: has24hRows ? rolling24hSqlRow : null,
+      degraded: hadD1Error,
       options
     });
   }

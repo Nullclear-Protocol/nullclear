@@ -1,3 +1,5 @@
+import { SHARED_JUMP_NAV_CSS } from "./seo.js";
+
 export type DevNavTab = "home" | "firewall" | "x402" | "history" | "leaderboard";
 
 export function escapeHtml(str: string): string {
@@ -398,6 +400,7 @@ export const DEV_SHELL_CSS = `
     .dev-footer-grid { grid-template-columns: 1fr; }
     .dev-nav-right .btn { display: none; }
   }
+  ${SHARED_JUMP_NAV_CSS}
 `;
 
 export const DEV_FONTS_HEAD = `
@@ -484,6 +487,7 @@ export function renderDevFooter(wide = false): string {
             <li><a href="/llms.txt">/llms.txt</a></li>
             <li><a href="/.well-known/mcp.json">/.well-known/mcp.json</a></li>
             <li><a href="/v1/telemetry/history">/v1/telemetry/history</a></li>
+            <li><a href="/sitemap.xml">/sitemap.xml</a></li>
           </ul>
         </div>
         <div>

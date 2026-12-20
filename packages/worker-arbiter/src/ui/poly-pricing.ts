@@ -10,26 +10,82 @@ import {
   renderPolyFooter,
   renderPolyHeader
 } from "./poly-shell.js";
+import {
+  CANONICAL_COM_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const POLY_PRICING_FAQS: FaqItem[] = [
+  {
+    question: "Which chains and USDC tokens are accepted for Poly Passes?",
+    answer:
+      "Polygon USDC / USDC.e (default) and Base Mainnet USDC are accepted directly on-chain with zero Stripe, zero KYC, and zero custodial wallets."
+  },
+  {
+    question: "How is my pass activated after sending USDC?",
+    answer:
+      "Paste your sending wallet address and the ERC-20 transfer transaction hash into Step 2. NullClear verifies the on-chain Transfer receipt and activates your 30-day or 90-day pass immediately."
+  },
+  {
+    question: "What does the 7-Day Verification Guarantee cover?",
+    answer:
+      "If any policy check or telemetry audit fails verification within 7 days of activation, contact ops@nullclear.dev with your tx hash and pass ID for resolution."
+  }
+];
 
 export function renderPolyPricingHtml(params?: {
   treasuryWallet?: string;
   referredBy?: string | null;
+  noindex?: boolean;
 }): string {
   const treasury = params?.treasuryWallet || NULLCLEAR_TREASURY_ADDRESS;
   const referredBy = params?.referredBy || "";
   const plansJson = JSON.stringify(POLY_PASS_PLANS);
   const contractsJson = JSON.stringify(POLYMARKET_USDC_CONTRACTS);
+  const title = "NullClear Poly USDC Passes (Polygon & Base) | NullClear";
+  const description =
+    "30-day ($39/$99) and 90-day ($99/$249) non-custodial Polygon and Base USDC passes. Zero KYC, zero private keys, 7-day verification guarantee.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Product",
+        name: "NullClear Poly Guarded Execution Pass",
+        description,
+        url: `${CANONICAL_COM_ORIGIN}/pricing`,
+        brand: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` },
+        offers: [
+          { "@type": "Offer", name: "Starter 30-Day Pass", price: "39.00", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Starter 90-Day Pass", price: "99.00", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Pro 30-Day Pass", price: "99.00", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Pro 90-Day Pass", price: "249.00", priceCurrency: "USD" }
+        ]
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },
+        { name: "USDC Passes", url: `${CANONICAL_COM_ORIGIN}/pricing` }
+      ]),
+      buildFaqSchema(POLY_PRICING_FAQS)
+    ]
+  };
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Poly Passes — Non-Custodial Polygon &amp; Base USDC Pricing | NullClear</title>
-  <meta name="description" content="30-day and 90-day non-custodial USDC passes for NullClear Poly. Zero Stripe, zero KYC, zero private keys. Protect your Polymarket bankroll from Nov 2026 taker fees and toxic fills." />
-  <meta property="og:title" content="NullClear Poly Passes (Polygon &amp; Base USDC) | NullClear" />
-  <meta property="og:description" content="Starter ($39/30d or $99/90d) &amp; Pro ($99/30d or $249/90d) non-custodial USDC passes. Complementary to whale-alert tools with 50% approved partner rev-share." />
-  <meta property="og:url" content="https://nullclear.com/pricing" />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_COM_ORIGIN}/pricing`,
+    robots: params?.noindex ? "noindex, follow" : undefined,
+    jsonLd
+  })}
   ${POLY_FONTS_HEAD}
   <style>
     ${POLY_SHELL_CSS}
@@ -67,10 +123,20 @@ export function renderPolyPricingHtml(params?: {
     ${referredBy ? `
     <div class="card-muted" style="margin-top:18px;border-color:var(--emerald-border);text-align:center;font-size:13px;">
       <span class="pill pill-safe">PARTNER ATTRIBUTION ACTIVE</span>
-      <span style="margin-left:8px;">Referred by <strong class="mono">${escapeHtml(referredBy)}</strong> &mdash; 50% of your pass supports this approved partner on-chain.</span>
+      <span style="margin-left:8px;">Referred by <strong class="mono">${escapeHtml(referredBy)}</strong> - 50% of your pass supports this approved partner on-chain.</span>
     </div>` : ""}
 
-    <div class="tier-grid">
+    ${renderPageJumpNav(
+      [
+        { id: "plans", label: "USDC Pass Plans" },
+        { id: "activate-box", label: "On-Chain Activation" },
+        { id: "partners", label: "Partner Rev-Share" },
+        { id: "faq", label: "FAQ" }
+      ],
+      "poly"
+    )}
+
+    <div id="plans" class="tier-grid scroll-mt-24">
       <!-- Starter Tier -->
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -123,7 +189,7 @@ export function renderPolyPricingHtml(params?: {
     </div>
 
     <!-- On-Chain Activation Box -->
-    <section id="activate-box" class="card" style="margin-top:24px;border-color:var(--cyan-border);">
+    <section id="activate-box" class="card scroll-mt-24" style="margin-top:24px;border-color:var(--cyan-border);">
       <div class="eyebrow">INSTANT ON-CHAIN ACTIVATION (POLYGON USDC DEFAULT OR BASE USDC)</div>
       <h2 style="font-size:20px;font-weight:800;margin-top:4px;">Activate Your Non-Custodial Pass</h2>
 
@@ -182,16 +248,18 @@ export function renderPolyPricingHtml(params?: {
       </div>
     </section>
 
-    <div class="card" style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
+    <div id="partners" class="card scroll-mt-24" style="margin-top:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
       <div>
         <div class="eyebrow">WHALE TRACKER, DISCORD BOT, OR X CALLER?</div>
-        <h3 style="font-size:18px;font-weight:800;margin-top:4px;">Earn 50% Lifetime USDC Rev-Share ($19.50–$124.50 per pass)</h3>
+        <h2 style="font-size:18px;font-weight:800;margin-top:4px;">Earn 50% Lifetime USDC Rev-Share ($19.50-$124.50 per pass)</h2>
         <p style="font-size:13.5px;color:var(--muted);margin-top:4px;">
           Zero conflict with your alert product. Link your users to NullClear's auditor &amp; execution guardrails and receive weekly Polygon/Base USDC payouts.
         </p>
       </div>
       <a href="/partners" class="btn btn-secondary">View Partner Program &rarr;</a>
     </div>
+
+    ${renderFaqSection(POLY_PRICING_FAQS, { eyebrow: "PRICING FAQ", heading: "Frequently Asked Questions", variant: "poly" })}
   </main>
 
   ${renderPolyFooter()}

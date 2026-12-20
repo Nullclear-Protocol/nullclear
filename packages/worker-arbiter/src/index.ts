@@ -111,7 +111,13 @@ app.get("/.well-known/agents.md", serveAgentsMarkdown);
 
 // Interactive Prepaid Pass Checkout UI (/buy-pass)
 app.get("/buy-pass", (c) =>
-  c.html(renderBuyPassHtmlPage(c.req.query("tier"), Boolean(c.env?.STRIPE_SECRET_KEY?.trim())))
+  c.html(
+    renderBuyPassHtmlPage(
+      c.req.query("tier"),
+      Boolean(c.env?.STRIPE_SECRET_KEY?.trim()),
+      Boolean(c.req.query("tier"))
+    )
+  )
 );
 
 // Jina-Reader style URL-Prefix Proxy (/https://... and /http://...)
@@ -133,6 +139,10 @@ app.use("*", async (c, next) => {
   const hostname = url.hostname.toLowerCase();
   const p = url.pathname;
 
+  if (hostname === "www.nullclear.dev") {
+    return c.redirect(`https://nullclear.dev${url.pathname}${url.search}`, 301);
+  }
+
   if (hostname === "nullclear.com" || hostname === "www.nullclear.com") {
     const isAgentProtocolPath =
       p === "/llms.txt" ||
@@ -148,6 +158,10 @@ app.use("*", async (c, next) => {
       return c.redirect(`https://nullclear.dev${url.pathname}${url.search}`, 301);
     }
 
+    if (hostname === "www.nullclear.com") {
+      return c.redirect(`https://nullclear.com${url.pathname}${url.search}`, 301);
+    }
+
     if (
       p === "/" ||
       p === "/live" ||
@@ -156,6 +170,7 @@ app.use("*", async (c, next) => {
       p === "/terminal" ||
       p === "/pricing" ||
       p === "/partners" ||
+      p === "/about" ||
       p === "/sitemap.xml" ||
       p === "/robots.txt" ||
       p.startsWith("/whale/") ||
@@ -171,6 +186,16 @@ app.use("*", async (c, next) => {
     ) {
       return safepayWebRouter.fetch(c.req.raw, c.env);
     }
+  }
+
+  // Trailing-slash normalization for public HTML hubs (avoids duplicate URL indexing)
+  if (
+    c.req.method === "GET" &&
+    p.length > 1 &&
+    p.endsWith("/") &&
+    !/^\/(v1|api|rpc|g|mcp|a2a|https?:)/i.test(p)
+  ) {
+    return c.redirect(`${url.origin}${p.slice(0, -1)}${url.search}`, 301);
   }
   await next();
 });
@@ -215,6 +240,7 @@ app.get("/whale/:address", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/terminal", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/pricing", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/partners", (c) => polyWebRouter.fetch(c.req.raw, c.env));
+app.get("/about", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 app.get("/partner/:handle", (c) => polyWebRouter.fetch(c.req.raw, c.env));
 
 // Public Cryptographic Receipt Verifier (/receipt/:id & /v1/receipt/:id)

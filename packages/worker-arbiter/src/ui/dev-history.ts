@@ -1,5 +1,11 @@
 import type { PaymentDiagnosticsReport } from "../env.js";
 import { DEV_FONTS_HEAD, DEV_SHELL_CSS, escapeHtml, renderDevFooter, renderDevHeader } from "./dev-shell.js";
+import {
+  CANONICAL_DEV_ORIGIN,
+  buildBreadcrumbSchema,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "./seo.js";
 
 function formatRelativeTime(ts: number, now: number): string {
   const diffSec = Math.max(0, Math.floor((now - ts) / 1000));
@@ -226,13 +232,36 @@ export function renderDevHistoryHtml(report: PaymentDiagnosticsReport): string {
           .join("")
       : "";
 
+  const title = "Live Clearing Telemetry & Diagnostics | NullClear";
+  const description =
+    "Real-time explorer for NullClear firewall scans, x402 schema clearings, free-tier quota telemetry, and verifiable cryptographic receipts.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: title,
+        description,
+        url: `${CANONICAL_DEV_ORIGIN}/history`
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Dev", url: `${CANONICAL_DEV_ORIGIN}/` },
+        { name: "Live Telemetry", url: `${CANONICAL_DEV_ORIGIN}/history` }
+      ])
+    ]
+  };
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Telemetry &amp; Clearing Explorer — Live Product History | nullclear.dev</title>
-  <meta name="description" content="Real-time verification and clearing explorer for autonomous agent product invocations, free-tier quota meters, and x402 payment telemetry." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_DEV_ORIGIN}/history`,
+    jsonLd
+  })}
   ${DEV_FONTS_HEAD}
   <style>
     ${DEV_SHELL_CSS}
@@ -398,7 +427,7 @@ export function renderDevHistoryHtml(report: PaymentDiagnosticsReport): string {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
         <div>
           <div class="eyebrow">REAL-TIME VERIFICATION &amp; CLEARING EXPLORER &middot; D1 TELEMETRY</div>
-          <h1 class="h2" style="margin-top:8px;">NullClear Attribution & Conversion Funnel &mdash; Live Product History</h1>
+          <h1 class="h2" style="margin-top:8px;">NullClear Attribution & Conversion Funnel | Live Product History</h1>
           <p id="execHeadline" class="muted" style="font-size:14px;margin-top:8px;max-width:880px;line-height:1.55;">
             ${escapeHtml(report.executiveDiagnosis.headline)}
           </p>
@@ -412,8 +441,15 @@ export function renderDevHistoryHtml(report: PaymentDiagnosticsReport): string {
       </div>
     </section>
 
+    ${renderPageJumpNav([
+      { id: "metrics", label: "Live Metrics" },
+      { id: "usage-stream", label: "Product Stream" },
+      { id: "diagnostics", label: "Conversion Diagnostics" },
+      { id: "clearings-ledger", label: "Clearings Ledger" }
+    ])}
+
     <!-- 6 High-Signal KPIs -->
-    <section class="kpi-grid">
+    <section id="metrics" class="kpi-grid scroll-mt-24">
       <div class="kpi-card">
         <div class="kpi-label">Real Product Uses (7d)</div>
         <div id="kpiProductUses" class="kpi-val mono" style="color:var(--safe);">${c7d.realProductUses.toLocaleString()}</div>
@@ -494,7 +530,7 @@ export function renderDevHistoryHtml(report: PaymentDiagnosticsReport): string {
     </section>
 
     <!-- Real-Time Product Usage History Feed -->
-    <section class="card" style="margin-bottom:20px;">
+    <section id="usage-stream" class="card scroll-mt-24" style="margin-bottom:20px;">
       <div class="filter-bar">
         <div>
           <h2 class="h3">Real-Time Verification &amp; Product Stream</h2>
@@ -588,7 +624,7 @@ export function renderDevHistoryHtml(report: PaymentDiagnosticsReport): string {
     </div>
 
     <!-- Conversion & Root-Cause Diagnostics -->
-    <section class="card" style="margin-bottom:20px;">
+    <section id="diagnostics" class="card scroll-mt-24" style="margin-bottom:20px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <h2 class="h3">Conversion Diagnostics: Why Callers Aren&rsquo;t Paying</h2>
@@ -602,7 +638,7 @@ export function renderDevHistoryHtml(report: PaymentDiagnosticsReport): string {
     </section>
 
     <!-- Settled x402 Clearings Ledger -->
-    <section class="card">
+    <section id="clearings-ledger" class="card scroll-mt-24">
       <h3 class="h3">On-Chain x402 Clearing &amp; Escrow Ledger (<code>clearings</code>)</h3>
       <p class="muted" style="font-size:12.5px;margin:4px 0 14px;">Verified Base Mainnet EIP-3009 settlements and schema-escrow verifications.</p>
       <div class="table-wrap">

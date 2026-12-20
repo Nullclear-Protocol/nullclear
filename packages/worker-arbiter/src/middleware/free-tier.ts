@@ -124,6 +124,19 @@ export function shouldUseFreeTierForBazaar(c: Context<Env>): boolean {
   return isExplicitFreeTrialRequest(c);
 }
 
+function attachRateLimitHeaders(
+  c: Context<Env>,
+  limit: number,
+  remaining: number,
+  tier: string
+) {
+  c.header("x-nullclear-tier", tier);
+  c.header("x-nullclear-remaining-free-calls", String(remaining));
+  c.header("RateLimit-Limit", String(limit));
+  c.header("RateLimit-Remaining", String(remaining));
+  c.header("X-NullClear-Pass-Url", "https://api.nullclear.dev/v1/pass/buy");
+}
+
 export async function consumeSponsoredFreeCall(
   c: Context<Env>,
   dailyLimit = FREE_TIER_DAILY_LIMIT
@@ -145,8 +158,7 @@ export async function consumeSponsoredFreeCall(
     const rawCount = await kv.get(kvKey);
     const current = Number(rawCount || 0);
     if (current >= dailyLimit) {
-      c.header("x-nullclear-tier", "free-trial-exhausted");
-      c.header("x-nullclear-remaining-free-calls", "0");
+      attachRateLimitHeaders(c, dailyLimit, 0, "free-trial-exhausted");
       return {
         allowed: false,
         used: current,
@@ -158,8 +170,7 @@ export async function consumeSponsoredFreeCall(
     const nextUsed = current + 1;
     await kv.put(kvKey, String(nextUsed), { expirationTtl: 86400 });
     const remaining = Math.max(0, dailyLimit - nextUsed);
-    c.header("x-nullclear-tier", "free-trial");
-    c.header("x-nullclear-remaining-free-calls", String(remaining));
+    attachRateLimitHeaders(c, dailyLimit, remaining, "free-trial");
     return {
       allowed: true,
       used: nextUsed,
@@ -171,11 +182,9 @@ export async function consumeSponsoredFreeCall(
 
   const res = await store.consumeFreeTierCall(clientKey, dailyLimit);
   if (res.allowed) {
-    c.header("x-nullclear-tier", "free-trial");
-    c.header("x-nullclear-remaining-free-calls", String(res.remaining));
+    attachRateLimitHeaders(c, dailyLimit, res.remaining, "free-trial");
   } else {
-    c.header("x-nullclear-tier", "free-trial-exhausted");
-    c.header("x-nullclear-remaining-free-calls", "0");
+    attachRateLimitHeaders(c, dailyLimit, 0, "free-trial-exhausted");
   }
 
   return {
@@ -194,19 +203,18 @@ export async function consumeForensicFreeCall(
   limit: number;
   clientKey: string;
 }> {
-  const rawClientKey = getClientIdentifier(c);
-  const clientKey = `forensic:${rawClientKey}`;
+  // Unified daily free-tier bucket (eliminates the accidental 2x10 = 20 free calls/day split)
+  const clientKey = getClientIdentifier(c);
   const store = getArbiterStore(c.env);
   const kv = c.env?.KV || c.env?.NULLCLEAR_CACHE;
   const utcDate = new Date().toISOString().slice(0, 10);
-  const kvKey = `forensic_free_tier:${utcDate}:${rawClientKey.toLowerCase()}`;
+  const kvKey = `free_tier_usage:${utcDate}:${clientKey.toLowerCase()}`;
 
   if (kv && !c.env?.DB) {
     const rawCount = await kv.get(kvKey);
     const current = Number(rawCount || 0);
     if (current >= dailyLimit) {
-      c.header("x-nullclear-tier", "free-tier-exhausted");
-      c.header("x-nullclear-remaining-free-calls", "0");
+      attachRateLimitHeaders(c, dailyLimit, 0, "free-tier-exhausted");
       return {
         allowed: false,
         used: current,
@@ -218,8 +226,7 @@ export async function consumeForensicFreeCall(
     const nextUsed = current + 1;
     await kv.put(kvKey, String(nextUsed), { expirationTtl: 86400 });
     const remaining = Math.max(0, dailyLimit - nextUsed);
-    c.header("x-nullclear-tier", "zero-key-free");
-    c.header("x-nullclear-remaining-free-calls", String(remaining));
+    attachRateLimitHeaders(c, dailyLimit, remaining, "zero-key-free");
     return {
       allowed: true,
       used: nextUsed,
@@ -231,11 +238,9 @@ export async function consumeForensicFreeCall(
 
   const res = await store.consumeFreeTierCall(clientKey, dailyLimit);
   if (res.allowed) {
-    c.header("x-nullclear-tier", "zero-key-free");
-    c.header("x-nullclear-remaining-free-calls", String(res.remaining));
+    attachRateLimitHeaders(c, dailyLimit, res.remaining, "zero-key-free");
   } else {
-    c.header("x-nullclear-tier", "free-tier-exhausted");
-    c.header("x-nullclear-remaining-free-calls", "0");
+    attachRateLimitHeaders(c, dailyLimit, 0, "free-tier-exhausted");
   }
 
   return {

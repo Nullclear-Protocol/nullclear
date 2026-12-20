@@ -19,6 +19,7 @@ import {
 import { renderPolyPricingHtml } from "../ui/poly-pricing.js";
 import { renderPolyTerminalHtml } from "../ui/poly-terminal.js";
 import { renderPolyWhaleHtml } from "../ui/poly-whale.js";
+import { buildRobotsTxt, LLMS_CACHE_CONTROL } from "../services/llms-robots.js";
 
 export const polyWebRouter = new Hono<Env>();
 
@@ -64,26 +65,42 @@ polyWebRouter.get("/whale/:address", async (c) => {
 
 // GET /leaderboard — Free Tool 3: Copyable Whale Leaderboard (sorted by Net Copier PnL)
 polyWebRouter.get("/leaderboard", async (c) => {
-  const category = (c.req.query("category") || "all").trim().toLowerCase();
+  const rawCategory = (c.req.query("category") || "").trim().toLowerCase();
+  const category = rawCategory || "all";
   const store = getPolyStore(c.env);
   const whales = await store.listAuditedWhales({ category, limit: 100 });
-  return c.html(renderPolyLeaderboardHtml(whales, category));
+  return c.html(renderPolyLeaderboardHtml(whales, category, Boolean(rawCategory && rawCategory !== "all")));
 });
 
 // GET /live — Live Whale Feed populated by Cloudflare Worker cron + D1 Copy-Tax verdicts
 polyWebRouter.get("/live", async (c) => {
-  const category = (c.req.query("category") || "all").trim().toLowerCase();
-  const verdict = (c.req.query("verdict") || "ALL").trim().toUpperCase();
+  const rawCategory = (c.req.query("category") || "").trim().toLowerCase();
+  const rawVerdict = (c.req.query("verdict") || "").trim().toUpperCase();
+  const category = rawCategory || "all";
+  const verdict = rawVerdict || "ALL";
   const store = getPolyStore(c.env);
   const alerts = await store.listLiveWhaleAlerts({ category, verdict, limit: 40 });
   c.header("Cache-Control", "public, max-age=30");
-  return c.html(renderPolyLiveHtml(alerts, category, verdict));
+  const isFiltered =
+    Boolean(rawCategory && rawCategory !== "all") ||
+    Boolean(rawVerdict && rawVerdict !== "ALL");
+  return c.html(renderPolyLiveHtml(alerts, category, verdict, isFiltered));
 });
 
 // GET /terminal — Phase 2 Non-Custodial Guarded Execution Terminal & Paper Mode
 polyWebRouter.get("/terminal", (c) => {
   const liveAutocopyEnabled =
     String(c.env?.LIVE_AUTOCOPY_ENABLED || "false").toLowerCase() === "true";
+  const hasQueryOverrides = Boolean(
+    c.req.query("copy") ||
+      c.req.query("asset") ||
+      c.req.query("title") ||
+      c.req.query("category") ||
+      c.req.query("price") ||
+      c.req.query("size") ||
+      c.req.query("maker") ||
+      c.req.query("mode")
+  );
   return c.html(
     renderPolyTerminalHtml({
       copyWhale: c.req.query("copy") || undefined,
@@ -94,7 +111,8 @@ polyWebRouter.get("/terminal", (c) => {
       size: c.req.query("size") || undefined,
       makerOnly: c.req.query("maker") === "1",
       mode: c.req.query("mode") === "live" ? "live" : "paper",
-      liveAutocopyEnabled
+      liveAutocopyEnabled,
+      noindex: hasQueryOverrides
     })
   );
 });
@@ -103,13 +121,15 @@ polyWebRouter.get("/terminal", (c) => {
 polyWebRouter.get("/pricing", (c) => {
   const cookie = c.req.header("cookie") || "";
   const cookieMatch = cookie.match(/(?:^|;\s*)nc_ref=([^;]+)/i);
+  const refParam = c.req.query("ref");
   const referredBy =
-    normalizePartnerHandle(c.req.query("ref")) ||
+    normalizePartnerHandle(refParam) ||
     (cookieMatch?.[1] ? normalizePartnerHandle(decodeURIComponent(cookieMatch[1])) : null);
   return c.html(
     renderPolyPricingHtml({
       treasuryWallet: c.env?.TREASURY_WALLET_ADDRESS,
-      referredBy
+      referredBy,
+      noindex: Boolean(refParam)
     })
   );
 });
@@ -152,6 +172,7 @@ polyWebRouter.get("/sitemap.xml", async (c) => {
     "https://nullclear.com/terminal",
     "https://nullclear.com/pricing",
     "https://nullclear.com/partners",
+    "https://nullclear.com/about",
     ...whales.map((w) => `https://nullclear.com/whale/${w.address}`),
     "https://nullclear.com/safepay",
     "https://nullclear.com/for/freelancers",
@@ -180,20 +201,8 @@ ${uniqueUrls
 
 // GET /robots.txt
 polyWebRouter.get("/robots.txt", (c) => {
-  const txt = `User-agent: *
-Allow: /
-Allow: /live
-Allow: /calculator
-Allow: /leaderboard
-Allow: /whale/
-Allow: /terminal
-Allow: /safepay
-Allow: /for/freelancers
-Allow: /for/data-brokers
-Allow: /for/ai-bounties
-Allow: /for/otc-digital
-Sitemap: https://nullclear.com/sitemap.xml
-`;
-  c.header("Content-Type", "text/plain; charset=utf-8");
-  return c.body(txt);
+  return c.body(buildRobotsTxt("nullclear.com"), 200, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": LLMS_CACHE_CONTROL
+  });
 });

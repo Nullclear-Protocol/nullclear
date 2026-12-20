@@ -1,4 +1,10 @@
 import { DEV_FONTS_HEAD, DEV_SHELL_CSS, escapeHtml, renderDevFooter, renderDevHeader } from "./dev-shell.js";
+import {
+  CANONICAL_DEV_ORIGIN,
+  buildBreadcrumbSchema,
+  renderPageJumpNav,
+  renderSeoHeadTags
+} from "./seo.js";
 
 export interface LeaderboardRenderParams {
   endpoints: Array<{
@@ -89,13 +95,37 @@ export function renderDevLeaderboardHtml(params: LeaderboardRenderParams): strin
           </td>
         </tr>`;
 
+  const title = "x402 Uptime & Base EIP-3009 Volume Radar | NullClear";
+  const description =
+    "Live uptime, latency, hallucination rates, and Base Mainnet USDC EIP-3009 on-chain volume directory for x402 APIs and ERC-8004 agents.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Dataset",
+        name: "NullClear x402 & ERC-8004 Live Uptime Directory",
+        description,
+        url: `${CANONICAL_DEV_ORIGIN}/leaderboard`,
+        creator: { "@id": `${CANONICAL_DEV_ORIGIN}/#organization` }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Dev", url: `${CANONICAL_DEV_ORIGIN}/` },
+        { name: "Uptime Leaderboard", url: `${CANONICAL_DEV_ORIGIN}/leaderboard` }
+      ])
+    ]
+  };
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear Leaderboard &amp; Base EIP-3009 Volume Radar — Live x402 Uptime Directory</title>
-  <meta name="description" content="Live uptime, latency, hallucination rate, and Base Mainnet USDC EIP-3009 on-chain volume leaderboard for all x402 and ERC-8004 endpoints." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_DEV_ORIGIN}/leaderboard`,
+    jsonLd
+  })}
   ${DEV_FONTS_HEAD}
   <style>
     ${DEV_SHELL_CSS}
@@ -175,8 +205,14 @@ export function renderDevLeaderboardHtml(params: LeaderboardRenderParams): strin
       </div>
     </section>
 
+    ${renderPageJumpNav([
+      { id: "submit-endpoint", label: "Test & List Endpoint" },
+      { id: "uptime-directory", label: "x402 Uptime Directory" },
+      { id: "volume-radar", label: "Base USDC Volume Radar" }
+    ])}
+
     <!-- Instant Test & List Your x402 Endpoint -->
-    <section class="section-tight" style="border-bottom:1px solid var(--border);">
+    <section id="submit-endpoint" class="section-tight scroll-mt-24" style="border-bottom:1px solid var(--border);">
       <div class="card">
         <div class="eyebrow">CANARY PROBE</div>
         <h2 class="h3" style="margin-top:6px;">Test &amp; List Your x402 Endpoint</h2>
@@ -193,7 +229,7 @@ export function renderDevLeaderboardHtml(params: LeaderboardRenderParams): strin
     </section>
 
     <!-- Leaderboard & Radar Tabs -->
-    <section class="section-tight" style="border-bottom:1px solid var(--border);">
+    <section id="uptime-directory" class="section-tight scroll-mt-24" style="border-bottom:1px solid var(--border);">
       <div class="seg-tabs" role="tablist">
         <button type="button" id="tab-btn-uptime" class="tab-btn active" onclick="switchTab('uptime')">Audited x402 &amp; ERC-8004 Endpoints</button>
         <button type="button" id="tab-btn-radar" class="tab-btn" onclick="switchTab('radar')">Live Base EIP-3009 On-Chain Volume Radar</button>
@@ -202,7 +238,7 @@ export function renderDevLeaderboardHtml(params: LeaderboardRenderParams): strin
       <!-- TAB 1: Uptime & Hallucination Leaderboard -->
       <div id="tab-uptime" class="card-flat">
         <div style="padding:18px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-          <h3 class="h3">Live Audited Endpoints</h3>
+          <h2 class="h3">Live Audited Endpoints</h2>
           <div class="sort-bar">
             <button type="button" class="btn btn-secondary btn-sm" onclick="sortLeaderboard('uptime')">Sort: Uptime %</button>
             <button type="button" class="btn btn-secondary btn-sm" onclick="sortLeaderboard('latency')">Sort: Latency ms</button>
@@ -231,6 +267,7 @@ export function renderDevLeaderboardHtml(params: LeaderboardRenderParams): strin
       </div>
 
       <!-- TAB 2: Live Base EIP-3009 On-Chain Volume Radar -->
+      <div id="volume-radar"></div>
       <div id="tab-radar" class="card-flat" style="display:none;">
         <div style="padding:18px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>

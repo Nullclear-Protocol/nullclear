@@ -1,13 +1,70 @@
 import { DEV_FONTS_HEAD, DEV_SHELL_CSS, renderDevFooter, renderDevHeader } from "./dev-shell.js";
+import {
+  CANONICAL_DEV_ORIGIN,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  renderFaqSection,
+  renderPageJumpNav,
+  renderSeoHeadTags,
+  type FaqItem
+} from "./seo.js";
+
+const X402_FAQS: FaqItem[] = [
+  {
+    question: "How much does x402 schema clearing cost?",
+    answer:
+      "Pay-per-call x402 oracles start at $0.005 USDC on Base Mainnet, and deferred escrow clearing charges 50 bps (0.5%) only when upstream responses pass your JSON Schema and refusal checks."
+  },
+  {
+    question: "What happens if an upstream API crashes or returns an LLM refusal?",
+    answer:
+      "The Arbiter shreds the un-settled EIP-3009 authorization with $0.00 charged and automatically routes to your fallback URLs inside the same HTTP call."
+  },
+  {
+    question: "How do I monetize my own REST API with /g/:slug?",
+    answer:
+      "Submit your upstream endpoint URL and Base USDC wallet in the Gateway Builder or POST /v1/gateways. NullClear wraps it with an automatic HTTP 402 paywall and refusal guard."
+  }
+];
 
 export function renderDevX402Html(): string {
+  const title = "x402 Schema Escrow & Seller Gateways | NullClear";
+  const description =
+    "Monetize any REST API with Base USDC HTTP 402 challenges or settle agent calls only after JSON schema and refusal checks pass. $0.005/call.";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Service",
+        name: "NullClear x402 Schema-Escrow Clearinghouse",
+        serviceType: "Non-Custodial EIP-3009 Payment Clearinghouse",
+        provider: { "@id": `${CANONICAL_DEV_ORIGIN}/#organization` },
+        url: `${CANONICAL_DEV_ORIGIN}/x402`,
+        offers: {
+          "@type": "Offer",
+          price: "0.005",
+          priceCurrency: "USD"
+        }
+      },
+      buildBreadcrumbSchema([
+        { name: "NullClear Dev", url: `${CANONICAL_DEV_ORIGIN}/` },
+        { name: "x402 Clearinghouse", url: `${CANONICAL_DEV_ORIGIN}/x402` }
+      ]),
+      buildFaqSchema(X402_FAQS)
+    ]
+  };
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NullClear x402 — Non-Custodial EIP-3009 Schema Escrow &amp; Seller Gateways</title>
-  <meta name="description" content="High-frequency x402 payment rail, EIP-3009 USDC settlement clearinghouse, and 1-Click Seller Gateways (/g/:slug) on Base Mainnet." />
+  ${renderSeoHeadTags({
+    title,
+    description,
+    canonicalUrl: `${CANONICAL_DEV_ORIGIN}/x402`,
+    jsonLd
+  })}
   ${DEV_FONTS_HEAD}
   <style>
     ${DEV_SHELL_CSS}
@@ -53,7 +110,14 @@ export function renderDevX402Html(): string {
       </div>
     </section>
 
-    <section class="section">
+    ${renderPageJumpNav([
+      { id: "gateway-builder", label: "Seller Gateway Builder" },
+      { id: "how-it-works", label: "Deferred Schema Escrow" },
+      { id: "pricing", label: "x402 Pricing" },
+      { id: "faq", label: "FAQ" }
+    ])}
+
+    <section id="gateway-builder" class="section scroll-mt-24">
       <div class="card">
         <div class="eyebrow">SELLER GATEWAY BUILDER</div>
         <h2 class="h2" style="margin-top:6px;">Register an x402 Seller Gateway (<code>/g/:slug</code>)</h2>
@@ -81,7 +145,7 @@ export function renderDevX402Html(): string {
       </div>
     </section>
 
-    <section class="section">
+    <section id="how-it-works" class="section scroll-mt-24">
       <div class="card">
         <div class="eyebrow">DEFERRED NON-CUSTODIAL ESCROW</div>
         <h2 class="h2" style="margin-top:6px;">Schema-Verified Settlement (<code>POST /v1/clear</code>)</h2>
@@ -94,6 +158,22 @@ export function renderDevX402Html(): string {
   -d '{"targetUrl":"https://api.nullclear.dev/v1/sandbox/market-feed","paymentSignatureHeader":"free-trial","validation":{"expectedStatus":[200],"rejectRefusals":true}}'</pre>
       </div>
     </section>
+
+    <section id="pricing" class="section scroll-mt-24">
+      <div class="card">
+        <div class="eyebrow">SETTLEMENT PRICING</div>
+        <h2 class="h2" style="margin-top:6px;">Pay-Per-Call x402 &amp; Zero-Loss Clearing</h2>
+        <p class="muted" style="font-size:14px;margin-top:8px;max-width:740px;">
+          Standard Bazaar oracles price at <strong>$0.005 USDC</strong> per call (or 1 Prepaid Pass credit). Institutional Due-Diligence Dossiers price at <strong>$0.10 USDC</strong> (10 credits), and deferred <code>/v1/clear</code> clearing applies a <strong>0.5% (50 bps)</strong> settlement fee only when upstream invariants pass.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+          <a href="/buy-pass" class="btn btn-primary btn-sm">Mint Prepaid Pass</a>
+          <a href="/leaderboard" class="btn btn-secondary btn-sm">Browse x402 Directory</a>
+        </div>
+      </div>
+    </section>
+
+    ${renderFaqSection(X402_FAQS, { eyebrow: "X402 FAQ", heading: "Frequently Asked Questions" })}
   </main>
 
   ${renderDevFooter()}
