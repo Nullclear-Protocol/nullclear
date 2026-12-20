@@ -126,6 +126,22 @@ export interface ForensicScanPayload {
       nonTransferable: boolean;
       defaultFrozen: boolean;
     };
+    pumpFunRisk?: {
+      isPumpFunMint: boolean;
+      stage: "bonding_curve" | "graduated" | "unknown";
+      dexId: string | null;
+      creatorAddress: string | null;
+      creatorBalancePct: number | null;
+      totalHolders: number | null;
+      insiderNetworksCount: number;
+      graphInsidersDetected: number;
+      rugged: boolean;
+      top10HoldersPercent: number;
+      bundlerRisk: "low" | "medium" | "high";
+      marketCapUsd: number | null;
+      volume24hUsd: number | null;
+      pairCreatedAt: number | null;
+    };
   };
   links: {
     webReportUrl: string;
@@ -1041,6 +1057,17 @@ async function scanSolanaToken(
   }
 
   let rugcheckOk = false;
+  let creatorAddress: string | null = null;
+  let creatorBalancePct: number | null = null;
+  let totalHolders: number | null = null;
+  let insiderNetworksCount = 0;
+  let graphInsidersDetected = 0;
+  let rugged = false;
+  let dexId: string | null = null;
+  let marketCapUsd: number | null = null;
+  let volume24hUsd: number | null = null;
+  let pairCreatedAt: number | null = null;
+
   if (rugcheckSettled.status === "fulfilled" && rugcheckSettled.value) {
     const rc: any = rugcheckSettled.value;
     rugcheckOk = true;
@@ -1049,6 +1076,28 @@ async function scanSolanaToken(
     if (rc.tokenMeta?.name) name = rc.tokenMeta.name;
     if (typeof rc.totalMarketLiquidity === "number" && rc.totalMarketLiquidity > 0) {
       liquidityUsd = Math.round(rc.totalMarketLiquidity);
+    }
+    if (typeof rc.creator === "string" && rc.creator) {
+      creatorAddress = rc.creator;
+    }
+    if (typeof rc.creatorBalancePct === "number" && Number.isFinite(rc.creatorBalancePct)) {
+      creatorBalancePct = Math.round(rc.creatorBalancePct * 100) / 100;
+    }
+    if (typeof rc.totalHolders === "number" && Number.isFinite(rc.totalHolders)) {
+      totalHolders = rc.totalHolders;
+    }
+    if (Array.isArray(rc.insiderNetworks)) {
+      insiderNetworksCount = rc.insiderNetworks.length;
+    }
+    if (typeof rc.graphInsidersDetected === "number" && Number.isFinite(rc.graphInsidersDetected)) {
+      graphInsidersDetected = rc.graphInsidersDetected;
+    }
+    if (rc.rugged === true) {
+      rugged = true;
+      dangerousFlags.push("PUMPFUN_RUGGED_HISTORY");
+    }
+    if (insiderNetworksCount >= 2 || graphInsidersDetected >= 100) {
+      dangerousFlags.push(`INSIDER_NETWORK_DETECTED (${insiderNetworksCount} networks, ${graphInsidersDetected} wallets)`);
     }
     if (typeof rc.lpLockedPct === "number") {
       lpLockedPercent = Math.round(rc.lpLockedPct * 10) / 10;
@@ -1134,18 +1183,54 @@ async function scanSolanaToken(
       if (p.baseToken?.symbol) symbol = p.baseToken.symbol;
       if (p.baseToken?.name) name = p.baseToken.name;
       if (typeof p.liquidity?.usd === "number") liquidityUsd = Math.round(p.liquidity.usd);
+      if (typeof p.dexId === "string" && p.dexId) dexId = p.dexId.toLowerCase();
+      if (typeof p.marketCap === "number" && Number.isFinite(p.marketCap)) {
+        marketCapUsd = Math.round(p.marketCap);
+      } else if (typeof p.fdv === "number" && Number.isFinite(p.fdv)) {
+        marketCapUsd = Math.round(p.fdv);
+      }
+      if (typeof p.volume?.h24 === "number" && Number.isFinite(p.volume.h24)) {
+        volume24hUsd = Math.round(p.volume.h24);
+      }
+      if (typeof p.pairCreatedAt === "number" && Number.isFinite(p.pairCreatedAt)) {
+        pairCreatedAt = p.pairCreatedAt;
+      }
     }
   }
   if (!dexOk) degradedSources.push("dexscreener");
 
+  const isPumpFunMint =
+    address.toLowerCase().endsWith("pump") ||
+    dexId === "pumpfun" ||
+    dexId === "pumpswap";
+  const pumpFunStage: "bonding_curve" | "graduated" | "unknown" =
+    dexId === "pumpfun"
+      ? "bonding_curve"
+      : dexId === "pumpswap" || (isPumpFunMint && (dexId === "raydium" || dexId === "meteora"))
+        ? "graduated"
+        : "unknown";
+  const bundlerRisk: "low" | "medium" | "high" =
+    rugged || topHoldersPercent >= 65 || insiderNetworksCount >= 2 || graphInsidersDetected >= 100
+      ? "high"
+      : topHoldersPercent >= 40 || insiderNetworksCount >= 1 || graphInsidersDetected >= 20
+        ? "medium"
+        : "low";
+
+  if (!anchor && !isHoneypot && topHoldersPercent >= 65) {
+    dangerousFlags.push(`TOP10_CONCENTRATED_SUPPLY (${topHoldersPercent}%)`);
+  }
+
   if (!anchor) {
-    if (isHoneypot) {
+    if (isHoneypot || rugged) {
       score = 5;
     } else {
       if (mintAudit.permanentDelegate) score -= 45;
       if (mintAudit.mintAuthority) score -= 25;
       if (mintAudit.freezeAuthority) score -= 30;
       if (mintAudit.transferHookProgram) score -= 15;
+      if (insiderNetworksCount >= 2 || graphInsidersDetected >= 100) score -= 25;
+      else if (insiderNetworksCount >= 1) score -= 10;
+      if (topHoldersPercent >= 65) score -= 20;
       if (buyTaxPercent > 10) score -= 35;
       else if (buyTaxPercent > 3) score -= 15;
       if (dangerousFlags.length > 0) {
@@ -1255,6 +1340,26 @@ async function scanSolanaToken(
               defaultFrozen: mintAudit.defaultFrozen
             }
           }
+        : {}),
+      ...(isPumpFunMint || rugcheckOk || dexOk
+        ? {
+            pumpFunRisk: {
+              isPumpFunMint,
+              stage: pumpFunStage,
+              dexId,
+              creatorAddress,
+              creatorBalancePct,
+              totalHolders,
+              insiderNetworksCount,
+              graphInsidersDetected,
+              rugged,
+              top10HoldersPercent: topHoldersPercent,
+              bundlerRisk,
+              marketCapUsd,
+              volume24hUsd,
+              pairCreatedAt
+            }
+          }
         : {})
     },
     links: {
@@ -1301,10 +1406,26 @@ export async function scanTokenForensics(
   const store = getArbiterStore(env);
   const kv = env?.NULLCLEAR_CACHE || env?.KV;
   const cacheKey = `scan_v22:${effectiveChain}:${normAddress}`;
-  const maxCacheAgeMs = options?.maxCacheAgeMs ?? 5 * 60 * 1000;
+  const isCanonicalAnchor = Boolean(CANONICAL_TOKEN_ANCHORS[`${effectiveChain}:${normAddress}`]);
+  // Canonical anchor tokens (wSOL, USDC, WETH, etc.) cache for 6 hours (<30ms warm hits); others 5 min default / 60s edge RAM.
+  const maxCacheAgeMs = options?.maxCacheAgeMs ?? (isCanonicalAnchor ? 6 * 60 * 60 * 1000 : 5 * 60 * 1000);
+  const edgeCacheUrl = `https://cache.nullclear.internal/scan_v22/${encodeURIComponent(effectiveChain)}/${encodeURIComponent(normAddress)}`;
+  const edgeCacheTtlSec = isCanonicalAnchor ? 3600 : 60;
 
-  // 1. Check KV / D1 Cache unless forceFresh is requested (prevents redundant Solana/EVM RPC calls)
+  // 0. Check Cloudflare colo-local Edge Cache API (<5ms RAM hit) unless forceFresh is requested
   if (!options?.forceFresh) {
+    try {
+      const cfCache = (globalThis as any)?.caches?.default;
+      if (cfCache) {
+        const edgeHit = await cfCache.match(edgeCacheUrl);
+        if (edgeHit) {
+          const parsed = (await edgeHit.json()) as ForensicScanPayload;
+          return { ...parsed, cached: true };
+        }
+      }
+    } catch {}
+
+    // 1. Check KV / D1 Cache (prevents redundant Solana/EVM RPC calls)
     if (kv) {
       try {
         const cachedStr = await kv.get(cacheKey);
@@ -1322,6 +1443,20 @@ export async function scanTokenForensics(
     if (d1Cached && Date.now() - d1Cached.scannedAt <= maxCacheAgeMs) {
       try {
         const parsed = JSON.parse(d1Cached.payloadJson) as ForensicScanPayload;
+        try {
+          const cfCache = (globalThis as any)?.caches?.default;
+          if (cfCache) {
+            await cfCache.put(
+              edgeCacheUrl,
+              new Response(d1Cached.payloadJson, {
+                headers: {
+                  "Content-Type": "application/json",
+                  "Cache-Control": `public, max-age=${edgeCacheTtlSec}`
+                }
+              })
+            );
+          }
+        } catch {}
         return { ...parsed, cached: true };
       } catch {}
     }
@@ -1595,6 +1730,26 @@ async function persistScanResult(
   if (kv) {
     writes.push(kv.put(cacheKey, payloadStr, { expirationTtl: 86400 }).catch(() => {}));
   }
+  try {
+    const cfCache = (globalThis as any)?.caches?.default;
+    if (cfCache) {
+      const isAnchor = Boolean(CANONICAL_TOKEN_ANCHORS[`${payload.chain}:${payload.address}`]);
+      const edgeCacheUrl = `https://cache.nullclear.internal/scan_v22/${encodeURIComponent(payload.chain)}/${encodeURIComponent(payload.address)}`;
+      writes.push(
+        cfCache
+          .put(
+            edgeCacheUrl,
+            new Response(payloadStr, {
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": `public, max-age=${isAnchor ? 3600 : 60}`
+              }
+            })
+          )
+          .catch(() => {})
+      );
+    }
+  } catch {}
   await Promise.allSettled(writes);
 }
 

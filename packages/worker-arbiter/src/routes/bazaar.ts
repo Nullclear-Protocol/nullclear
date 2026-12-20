@@ -1433,9 +1433,10 @@ async function handleBazaarPayment<TPrefetch = undefined>(
   // Always expose x402 payment challenge, Prepaid Pass, Receipt, Free Tier, and Server-Timing headers
   c.header(
     "Access-Control-Expose-Headers",
-    "PAYMENT-REQUIRED, Payment-Required, X-Payment-Required, WWW-Authenticate, X-Payment-Response, Pay-To, PAYMENT-RESPONSE, X-NullClear-Attestation, X-NullClear-Verified, X-NullClear-Receipt-Url, X-NullClear-Low-Balance, X-NullClear-Renew-Url, x-nullclear-tier, x-nullclear-pass-tier, x-nullclear-credits-remaining, x-nullclear-remaining-free-calls, Server-Timing"
+    "PAYMENT-REQUIRED, Payment-Required, X-Payment-Required, WWW-Authenticate, X-Payment-Response, Pay-To, PAYMENT-RESPONSE, X-NullClear-Attestation, X-NullClear-Verified, X-NullClear-Receipt-Url, X-NullClear-Low-Balance, X-NullClear-Renew-Url, X-NullClear-Pass-Url, RateLimit-Limit, RateLimit-Remaining, x-nullclear-tier, x-nullclear-pass-tier, x-nullclear-credits-remaining, x-nullclear-remaining-free-calls, Server-Timing"
   );
   c.header("Pay-To", NULLCLEAR_TREASURY_ADDRESS);
+  c.header("X-NullClear-Pass-Url", "https://api.nullclear.dev/v1/pass/buy");
 
   // Fast Path (<5ms): NullClear Prepaid Pass Bearer key (`Authorization: Bearer nc_live_...` or `X-NullClear-Key`)
   const authStart = Date.now();
@@ -1566,7 +1567,7 @@ async function handleBazaarPayment<TPrefetch = undefined>(
               network: "eip155:8453"
             },
             prepaidPass: {
-              description: "Zero per-call signing via Bearer API key (Authorization: Bearer nc_live_...)",
+              description: "Skip ~2.8s per-call EIP-3009 settlement via Bearer API key (Authorization: Bearer nc_live_...)",
               buyEndpoint: "POST https://api.nullclear.dev/v1/pass/buy",
               checkoutUrl: "https://nullclear.dev/buy-pass",
               startingPrice: "$1 USDC (200 credits)"
@@ -1631,7 +1632,7 @@ async function handleBazaarPayment<TPrefetch = undefined>(
               network: "eip155:8453"
             },
             prepaidPass: {
-              description: "Zero per-call signing via Bearer API key (Authorization: Bearer nc_live_...)",
+              description: "Skip ~2.8s per-call EIP-3009 settlement via Bearer API key (Authorization: Bearer nc_live_...)",
               buyEndpoint: "POST https://api.nullclear.dev/v1/pass/buy",
               checkoutUrl: "https://nullclear.dev/buy-pass",
               startingPrice: "$1 USDC (200 credits)"

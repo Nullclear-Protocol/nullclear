@@ -399,8 +399,12 @@ async function handleApiScan(c: any, rawChain: string, rawAddressInput: string) 
     return buildForensic402Response(c, `/v1/scan/${normChain}/${normAddr}`);
   }
 
+  const scanStart = Date.now();
   const scan = await scanTokenForensics(rawChain, cleanAddress, c.env);
+  const scanMs = Math.max(0, Date.now() - scanStart);
   c.header("X-NullClear-Attestation", scan.provenance.attestationSha256);
+  c.header("X-NullClear-Pass-Url", "https://api.nullclear.dev/v1/pass/buy");
+  c.header("Server-Timing", `cache;desc="${scan.cached ? "hit" : "miss"}", scan;dur=${scanMs}`);
 
   if (isMdExt || (c.req.header("Accept") || "").includes("text/markdown")) {
     c.header("Content-Type", "text/markdown; charset=utf-8");
@@ -431,12 +435,16 @@ forensicsRouter.get("/v1/inspect/:chain/:address", async (c) => {
     return buildForensic402Response(c, c.req.path);
   }
 
+  const inspectStart = Date.now();
   const res = await inspectContractAbiAndProxy(
     c.req.param("chain"),
     c.req.param("address"),
     c.env
   );
+  const inspectMs = Math.max(0, Date.now() - inspectStart);
   c.header("X-NullClear-Attestation", res.provenance.attestationSha256);
+  c.header("X-NullClear-Pass-Url", "https://api.nullclear.dev/v1/pass/buy");
+  c.header("Server-Timing", `cache;desc="${(res as any).cached ? "hit" : "miss"}", inspect;dur=${inspectMs}`);
   return c.json(res);
 });
 

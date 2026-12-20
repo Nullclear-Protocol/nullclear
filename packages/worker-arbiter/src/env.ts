@@ -294,6 +294,16 @@ export interface PaymentDiagnosticsReport {
     activeCallers7d: number;
     recentCallers: FreeTierCallerMeter[];
   };
+  qualifiedFunnel: {
+    methodology: string;
+    qualifiedCallers24h: number;
+    qualifiedCallers7d: number;
+    qualifiedUnpaid402Callers7d: number;
+    repeatQualifiedCallersD2Plus: number;
+    activePrepaidPasses: number;
+    passConversionPct: number;
+    latencyByChain: Record<string, { n: number; p50Ms: number; p95Ms: number }>;
+  };
   productBreakdown: ProductDiagnosticBreakdownRow[];
   ledgerSummary: {
     totalPassedClearings: number;
@@ -2001,7 +2011,7 @@ interface SqlAggregatedDayRow {
   count_400: number;
 }
 
-function buildPaymentDiagnosticsReport(params: {
+export function buildPaymentDiagnosticsReport(params: {
   events: TrafficEventRecord[];
   freeTierRows: Array<{ clientKey: string; usageDate: string; callCount: number; updatedAt: number }>;
   clearings: ClearingRecord[];
@@ -2397,6 +2407,85 @@ function buildPaymentDiagnosticsReport(params: {
     (a, b) => b.calls7d - a.calls7d || b.calls24h - a.calls24h
   );
 
+  // Unbiased Qualified Funnel KPIs (excludes indexers, parameterless probes, purged /g/*, and canonical example anchors)
+  const CANONICAL_EXAMPLE_ANCHORS = new Set([
+    "solana:so11111111111111111111111111111111111111112",
+    "solana:epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v",
+    "base:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "base:0x4200000000000000000000000000000000000006",
+    "eth:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+    "base:0x0000000000000000000000000000000000000000",
+    "eth:0x0000000000000000000000000000000000000000"
+  ]);
+  const isPurgedGatewayPath = (p: string) =>
+    /^\/g\/(ssrf\d+|test-gw-|nc\d+-probe|base-token-security$|api-[a-z0-9]{5}$)/i.test(p || "");
+  const isQualifiedTarget = (target: string | null | undefined) => {
+    if (!target) return false;
+    const norm = target.trim().toLowerCase();
+    if (!norm || norm.startsWith("/")) return false;
+    if (CANONICAL_EXAMPLE_ANCHORS.has(norm)) return false;
+    return norm.includes(":");
+  };
+
+  const qualified24hSet = new Set<string>();
+  const qualified7dSet = new Set<string>();
+  const qualified402Set7d = new Set<string>();
+  const qualifiedDaysByCaller = new Map<string, Set<string>>();
+  const latSamples: Record<string, number[]> = { base: [], eth: [], solana: [] };
+
+  for (const ev of enrichedAll) {
+    if (ev.isIndexerBot || ev.paymentTier === "indexer-402-probe") continue;
+    if (isPurgedGatewayPath(ev.path)) continue;
+
+    if (
+      ev.status === 200 &&
+      typeof ev.latencyMs === "number" &&
+      ev.latencyMs > 0 &&
+      (ev.path.startsWith("/v1/scan/") || ev.path.startsWith("/v1/bazaar/token-security"))
+    ) {
+      const ch =
+        ev.path.includes("/solana/") || (ev.targetSubject || "").toLowerCase().startsWith("solana:")
+          ? "solana"
+          : ev.path.includes("/eth/") || (ev.targetSubject || "").toLowerCase().startsWith("eth:")
+            ? "eth"
+            : "base";
+      latSamples[ch].push(ev.latencyMs);
+    }
+
+    if (!isQualifiedTarget(ev.targetSubject)) continue;
+    const cid = ev.clientId || "anon";
+    const dayKey = new Date(ev.timestamp).toISOString().slice(0, 10);
+    qualified7dSet.add(cid);
+    if (ev.timestamp >= now - 86_400_000) qualified24hSet.add(cid);
+    if (ev.status === 402) qualified402Set7d.add(cid);
+    if (!qualifiedDaysByCaller.has(cid)) qualifiedDaysByCaller.set(cid, new Set());
+    qualifiedDaysByCaller.get(cid)!.add(dayKey);
+  }
+
+  let repeatQualifiedCallersD2Plus = 0;
+  for (const days of qualifiedDaysByCaller.values()) {
+    if (days.size >= 2) repeatQualifiedCallersD2Plus += 1;
+  }
+
+  const percentile = (arr: number[], p: number) => {
+    if (arr.length === 0) return 0;
+    const sorted = [...arr].sort((a, b) => a - b);
+    const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+    return Math.round(sorted[idx]);
+  };
+  const latencyByChain: Record<string, { n: number; p50Ms: number; p95Ms: number }> = {};
+  for (const ch of Object.keys(latSamples)) {
+    latencyByChain[ch] = {
+      n: latSamples[ch].length,
+      p50Ms: percentile(latSamples[ch], 50),
+      p95Ms: percentile(latSamples[ch], 95)
+    };
+  }
+  const passConversionPct =
+    qualified402Set7d.size > 0
+      ? Math.round((params.activePrepaidPasses / qualified402Set7d.size) * 1000) / 10
+      : 0;
+
   return {
     generatedAt: now,
     filterApplied: filter,
@@ -2417,6 +2506,17 @@ function buildPaymentDiagnosticsReport(params: {
       callersHittingPaywall7d,
       activeCallers7d: new Set(params.freeTierRows.map((r) => r.clientKey)).size,
       recentCallers
+    },
+    qualifiedFunnel: {
+      methodology:
+        "Excludes known directory bots, parameterless probes, purged /g/* slugs, and canonical example anchors (wSOL, USDC, WETH, zero address).",
+      qualifiedCallers24h: qualified24hSet.size,
+      qualifiedCallers7d: qualified7dSet.size,
+      qualifiedUnpaid402Callers7d: qualified402Set7d.size,
+      repeatQualifiedCallersD2Plus,
+      activePrepaidPasses: params.activePrepaidPasses,
+      passConversionPct,
+      latencyByChain
     },
     productBreakdown,
     ledgerSummary: {

@@ -1148,6 +1148,16 @@ export function renderBuyPassHtmlPage(
           <a class="btn btn-secondary" href="mailto:ops@nullclear.dev?subject=NullClear%20Prepaid%20Pass%20Enterprise%20Invoice">Enterprise Invoice (ops@nullclear.dev)</a>
         </div>
         <pre id="out" class="code-block" style="margin-top:14px;">// Select a tier for instant Base USDC EIP-3009 minting, or use POST /v1/pass/buy with an x402 PAYMENT-SIGNATURE header</pre>
+        <div style="margin-top:16px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:rgba(16,185,129,0.04);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="mono" style="font-size:11px;color:var(--emerald);text-transform:uppercase;letter-spacing:0.05em;">Skip ~2.8s per-call x402 settlement &middot; Copy curl for $1 Prepaid Pass</span>
+            <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="navigator.clipboard.writeText(document.getElementById('curlPassCmd').innerText);this.innerText='Copied!';setTimeout(()=>this.innerText='Copy curl',1500)">Copy curl</button>
+          </div>
+          <pre id="curlPassCmd" class="code-block" style="margin:0;font-size:11.5px;">curl -s -X POST "https://api.nullclear.dev/v1/pass/buy?tier=micro" \
+  -H "Content-Type: application/json" \
+  -H "PAYMENT-SIGNATURE: &lt;BASE64_EIP3009_USDC_1000000&gt;" \
+  -d '{"tier":"micro"}'</pre>
+        </div>
       </div>
     </section>
 

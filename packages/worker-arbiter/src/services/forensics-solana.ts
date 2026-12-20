@@ -112,7 +112,7 @@ export async function probeSolanaMintOnChain(
         method: "getAccountInfo",
         params: [mintAddress, { encoding: "jsonParsed", commitment: "confirmed" }]
       },
-      2400
+      1800
     ),
     postJsonRpcWithFailover<any>(
       rpcs,
@@ -122,7 +122,7 @@ export async function probeSolanaMintOnChain(
         method: "getTokenLargestAccounts",
         params: [mintAddress, { commitment: "confirmed" }]
       },
-      2400
+      1800
     )
   ]);
 
@@ -647,20 +647,20 @@ export async function fetchSolanaTokenMarketAndRug(mintAddress: string) {
     fetchWithTimeout(
       `https://api.rugcheck.xyz/v1/tokens/${mintAddress}/report`,
       { headers: { Accept: "application/json" } },
-      3000
+      2000
     ).then(async (r) => {
       if (r.ok) return r.json();
       const summary = await fetchWithTimeout(
         `https://api.rugcheck.xyz/v1/tokens/${mintAddress}/report/summary`,
         { headers: { Accept: "application/json" } },
-        2000
+        1400
       );
       return summary.ok ? summary.json() : null;
     }),
     fetchWithTimeout(
       `https://api.dexscreener.com/latest/dex/tokens/${mintAddress}`,
       { headers: { Accept: "application/json" } },
-      3000
+      2000
     ).then((r) => (r.ok ? r.json() : null))
   ]);
 }
