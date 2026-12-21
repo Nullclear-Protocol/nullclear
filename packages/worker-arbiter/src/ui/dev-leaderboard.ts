@@ -2,6 +2,7 @@ import { DEV_FONTS_HEAD, DEV_SHELL_CSS, escapeHtml, renderDevFooter, renderDevHe
 import {
   CANONICAL_DEV_ORIGIN,
   buildBreadcrumbSchema,
+  buildOrganizationEntity,
   renderPageJumpNav,
   renderSeoHeadTags
 } from "./seo.js";
@@ -106,7 +107,8 @@ export function renderDevLeaderboardHtml(params: LeaderboardRenderParams): strin
         name: "NullClear x402 & ERC-8004 Live Uptime Directory",
         description,
         url: `${CANONICAL_DEV_ORIGIN}/leaderboard`,
-        creator: { "@id": `${CANONICAL_DEV_ORIGIN}/#organization` }
+        license: "https://opensource.org/licenses/MIT",
+        creator: buildOrganizationEntity(CANONICAL_DEV_ORIGIN)
       },
       buildBreadcrumbSchema([
         { name: "NullClear Dev", url: `${CANONICAL_DEV_ORIGIN}/` },

@@ -149,4 +149,41 @@ describe("Forensic SEO & SERP Architecture Verification", () => {
     expect(llms).toContain("## Canonical Web Hubs & Pricing Summary");
     expect(llms).toContain("https://nullclear.com/safepay");
   });
+
+  it("sets HSTS on HTTPS responses (including 402 challenges) and emits valid Dataset license and creator schema", async () => {
+    const https402 = await app.fetch(
+      new Request("https://api.nullclear.dev/v1/bazaar/buy-pass"),
+      testEnv
+    );
+    expect(https402.status).toBe(402);
+    expect(https402.headers.get("Strict-Transport-Security")).toBe(
+      "max-age=31536000; includeSubDomains"
+    );
+
+    const httpResp = await app.fetch(
+      new Request("http://api.nullclear.dev/v1/bazaar/buy-pass"),
+      testEnv
+    );
+    expect(httpResp.headers.get("Strict-Transport-Security")).toBeNull();
+
+    for (const url of [
+      "https://nullclear.com/leaderboard",
+      "https://nullclear.dev/leaderboard"
+    ]) {
+      const res = await app.fetch(new Request(url), testEnv);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains"
+      );
+      const html = await res.text();
+      const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      expect(match).not.toBeNull();
+      const schema = JSON.parse(match![1]);
+      const dataset = schema["@graph"].find((n: any) => n["@type"] === "Dataset");
+      expect(dataset).toBeDefined();
+      expect(dataset.license).toBe("https://opensource.org/licenses/MIT");
+      expect(dataset.creator["@type"]).toBe("Organization");
+      expect(dataset.creator.name).toBe("NullClear");
+    }
+  });
 });

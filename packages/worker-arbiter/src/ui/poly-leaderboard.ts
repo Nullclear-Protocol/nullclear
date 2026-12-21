@@ -11,6 +11,7 @@ import {
 import {
   CANONICAL_COM_ORIGIN,
   buildBreadcrumbSchema,
+  buildOrganizationEntity,
   renderPageJumpNav,
   renderSeoHeadTags
 } from "./seo.js";
@@ -41,7 +42,8 @@ export function renderPolyLeaderboardHtml(
         name: "Copyable Polymarket Whale Leaderboard",
         description,
         url: `${CANONICAL_COM_ORIGIN}/leaderboard`,
-        creator: { "@id": `${CANONICAL_COM_ORIGIN}/#organization` }
+        license: "https://opensource.org/licenses/MIT",
+        creator: buildOrganizationEntity(CANONICAL_COM_ORIGIN)
       },
       buildBreadcrumbSchema([
         { name: "NullClear Poly", url: `${CANONICAL_COM_ORIGIN}/` },

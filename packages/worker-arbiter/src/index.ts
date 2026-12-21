@@ -39,6 +39,39 @@ declare const process: any;
 
 const app = new Hono<Env>();
 
+const HSTS_HEADER_VALUE = "max-age=31536000; includeSubDomains";
+
+function isHttpsRequest(c: { req: { url: string; header: (name: string) => string | undefined } }): boolean {
+  const proto = c.req.header("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim().toLowerCase() === "https";
+  return c.req.url.startsWith("https://");
+}
+
+function attachHstsHeader(res: Response): Response {
+  try {
+    if (!res.headers.has("Strict-Transport-Security")) {
+      res.headers.set("Strict-Transport-Security", HSTS_HEADER_VALUE);
+    }
+    return res;
+  } catch {
+    const headers = new Headers(res.headers);
+    headers.set("Strict-Transport-Security", HSTS_HEADER_VALUE);
+    return new Response(res.body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers
+    });
+  }
+}
+
+// Global HSTS middleware for all HTTPS responses (including 402 challenges, redirects, and errors)
+app.use("*", async (c, next) => {
+  await next();
+  if (isHttpsRequest(c)) {
+    c.res = attachHstsHeader(c.res);
+  }
+});
+
 // CORS middleware exposing NullClear attestation, SafePay, Free-Tier, Proxy, and x402 headers
 app.use(
   "*",
@@ -204,7 +237,7 @@ app.use("*", async (c, next) => {
 // Global Error Handler
 app.onError((err, c) => {
   const isDev = typeof process !== "undefined" && (process as any)?.env?.NODE_ENV === "development";
-  return c.json(
+  const res = c.json(
     {
       success: false,
       error: err.message || "Internal Arbiter Error",
@@ -212,6 +245,7 @@ app.onError((err, c) => {
     },
     500
   );
+  return isHttpsRequest(c) ? attachHstsHeader(res) : res;
 });
 
 // Public Stats Endpoint
