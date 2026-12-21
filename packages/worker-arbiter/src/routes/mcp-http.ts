@@ -695,26 +695,87 @@ const MCP_RESOURCES = [
   }
 ];
 
-// GET /mcp - Health & Discovery Information
-mcpHttpRouter.get("/", (c) => {
+// Low-context vertical MCP surfaces (cuts tool-schema tokens ~70-78% for focused agents)
+export const MCP_VERTICALS: Record<string, { label: string; description: string; tools: string[]; instructions: string }> = {
+  guard: {
+    label: "Pre-Sign Transaction Firewall",
+    description: "Low-context MCP vertical for pre-sign EVM/Solana tx & EIP-712 guardrails, calldata decode, and simulation.",
+    tools: ["nullclear_preflight_guard", "nullclear_decode_calldata", "nullclear_simulate_transaction"],
+    instructions:
+      "Use nullclear_preflight_guard as your 1-call pre-sign firewall before any EVM/Solana tx or EIP-712 Permit. Use nullclear_decode_calldata for nested calldata/reverts and nullclear_simulate_transaction for eth_simulateV1/Solana preflight."
+  },
+  scan: {
+    label: "Token & Contract Forensics",
+    description: "Low-context MCP vertical for 7-chain token security, Token-2022 audits, proxy/ABI inspection, and paid Bazaar reports.",
+    tools: ["nullclear_scan_token", "nullclear_inspect_contract", "nullclear_audit_paid_token"],
+    instructions:
+      "Use nullclear_scan_token for 7-chain token, honeypot, tax & Token-2022 audits; nullclear_inspect_contract for bytecode CFG & proxy inspection; nullclear_audit_paid_token for paid x402 reports with signed receipts."
+  },
+  escrow: {
+    label: "x402 Clearing & Trust",
+    description: "Low-context MCP vertical for zero-loss x402 schema escrow, wallet risk, ERC-8004 reputation, and KYA mandates.",
+    tools: ["nullclear_execute_escrow", "nullclear_score_wallet", "nullclear_check_reputation", "nullclear_verify_mandate"],
+    instructions:
+      "Use nullclear_execute_escrow to wrap upstream x402 API calls with schema/refusal refund protection; nullclear_score_wallet for wallet risk; nullclear_check_reputation for ERC-8004 scores; nullclear_verify_mandate for KYA mandates."
+  }
+};
+
+function getToolsForVertical(vertical?: string) {
+  if (!vertical) return MCP_TOOLS;
+  const spec = MCP_VERTICALS[vertical];
+  if (!spec) return null;
+  const allow = new Set(spec.tools);
+  return MCP_TOOLS.filter((t) => allow.has(t.name));
+}
+
+function handleMcpGet(c: any, vertical?: string) {
+  const tools = getToolsForVertical(vertical);
+  if (!tools) {
+    return c.json(
+      {
+        error: `Unknown MCP vertical '${vertical}'.`,
+        availableVerticals: Object.keys(MCP_VERTICALS).map((k) => `https://api.nullclear.dev/mcp/${k}`)
+      },
+      404
+    );
+  }
+  const spec = vertical ? MCP_VERTICALS[vertical] : undefined;
   return c.json({
     status: "active",
-    name: "nullclear-mcp",
+    name: vertical ? `nullclear-mcp-${vertical}` : "nullclear-mcp",
     version: "1.6.0",
     protocolVersion: "2024-11-05",
-    description: "NullClear 7-Chain Pre-Execution Firewall, Guarded RPC & x402 MCP Remote Server (10 free calls/day, zero API key)",
-    endpoint: "https://api.nullclear.dev/mcp",
+    description:
+      spec?.description ||
+      "NullClear 7-Chain Pre-Execution Firewall, Guarded RPC & x402 MCP Remote Server (10 free calls/day, zero API key)",
+    endpoint: vertical ? `https://api.nullclear.dev/mcp/${vertical}` : "https://api.nullclear.dev/mcp",
+    ...(vertical
+      ? { vertical, fullServerEndpoint: "https://api.nullclear.dev/mcp" }
+      : {
+          verticalEndpoints: Object.fromEntries(
+            Object.entries(MCP_VERTICALS).map(([k, v]) => [k, { url: `https://api.nullclear.dev/mcp/${k}`, toolCount: v.tools.length }])
+          )
+        }),
     transport: "streamable-http",
     freeTierDailyCalls: 10,
-    tools: MCP_TOOLS,
+    tools,
     prompts: MCP_PROMPTS,
     resources: MCP_RESOURCES,
     _nullclear: buildNullClearMetadata()
   });
-});
+}
+
+// GET /mcp - Health & Discovery Information
+mcpHttpRouter.get("/", (c) => handleMcpGet(c));
+mcpHttpRouter.get("/:vertical", (c) => handleMcpGet(c, c.req.param("vertical").toLowerCase()));
 
 mcpHttpRouter.delete("/", (c) => {
   return c.json({ status: "closed", endpoint: "https://api.nullclear.dev/mcp" });
+});
+mcpHttpRouter.delete("/:vertical", (c) => {
+  const v = c.req.param("vertical").toLowerCase();
+  if (!MCP_VERTICALS[v]) return c.json({ error: "Not found" }, 404);
+  return c.json({ status: "closed", endpoint: `https://api.nullclear.dev/mcp/${v}` });
 });
 
 mcpHttpRouter.all("/", (c, next) => {
@@ -723,9 +784,27 @@ mcpHttpRouter.all("/", (c, next) => {
   }
   return next();
 });
+mcpHttpRouter.all("/:vertical", (c, next) => {
+  if (c.req.method === "HEAD") {
+    const v = c.req.param("vertical").toLowerCase();
+    return MCP_VERTICALS[v] ? c.body(null, 200) : c.body(null, 404);
+  }
+  return next();
+});
 
-// POST /mcp - Standard MCP JSON-RPC 2.0 Handler
-mcpHttpRouter.post("/", async (c) => {
+// POST /mcp (and /mcp/:vertical) - Standard MCP JSON-RPC 2.0 Handler
+async function handleMcpPost(c: any, vertical?: string) {
+  const verticalTools = getToolsForVertical(vertical);
+  if (!verticalTools) {
+    return c.json(
+      {
+        error: `Unknown MCP vertical '${vertical}'.`,
+        availableVerticals: Object.keys(MCP_VERTICALS).map((k) => `https://api.nullclear.dev/mcp/${k}`)
+      },
+      404
+    );
+  }
+  const verticalSpec = vertical ? MCP_VERTICALS[vertical] : undefined;
   const store = getArbiterStore(c.env);
   let rpcRequest: any;
 
@@ -743,7 +822,7 @@ mcpHttpRouter.post("/", async (c) => {
       jsonrpc: "2.0",
       id,
       result: {
-        tools: MCP_TOOLS
+        tools: verticalTools
       }
     });
   }
@@ -1696,12 +1775,14 @@ mcpHttpRouter.post("/", async (c) => {
           prompts: {}
         },
         serverInfo: {
-          name: "nullclear-mcp",
+          name: vertical ? `nullclear-mcp-${vertical}` : "nullclear-mcp",
           version: "1.6.0",
           description:
+            verticalSpec?.description ||
             "7-chain Pre-Execution Firewall, Guarded JSON-RPC, proxy/ABI inspector, calldata/EIP-712 decoder, stateful simulator & x402 schema-escrow arbiter"
         },
         instructions:
+          verticalSpec?.instructions ||
           "Use nullclear_preflight_guard as your 1-call Pre-Sign Firewall before any EVM/Solana tx or EIP-712 Permit; nullclear_scan_token for 7-chain token & Token-2022 audits; nullclear_inspect_contract for bytecode/proxy inspection; nullclear_decode_calldata for nested calldata or revert decoding; nullclear_simulate_transaction for eth_simulateV1/Solana preflight; nullclear_read_markdown for HTML docs; nullclear_execute_escrow for x402 calls; and nullclear_score_wallet for wallet risk."
       }
     });
@@ -1712,4 +1793,7 @@ mcpHttpRouter.post("/", async (c) => {
     id,
     error: { code: -32601, message: `Method not supported: ${method}` }
   });
-});
+}
+
+mcpHttpRouter.post("/", (c) => handleMcpPost(c));
+mcpHttpRouter.post("/:vertical", (c) => handleMcpPost(c, c.req.param("vertical").toLowerCase()));

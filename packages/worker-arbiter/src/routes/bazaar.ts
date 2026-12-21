@@ -52,9 +52,123 @@ import { buildTokenVerdictPayload } from "../services/verdict-card.js";
 
 export const bazaarRouter = new Hono<Env>();
 
+const BAZAAR_SAMPLE_PREVIEWS: Record<string, { priceUsd: string; sample: Record<string, unknown> }> = {
+  "/guard": {
+    priceUsd: "0.005",
+    sample: {
+      recommendedAgentAction: "ABORT_DRAINER_APPROVAL",
+      guardType: "EVM_TX_GUARD",
+      chain: "base",
+      willRevert: false,
+      estimatedGas: 55785,
+      assetDiffs: [
+        {
+          type: "ERC20_APPROVAL",
+          token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          toOrSpender: "0x1111111111111111111111111111111111111111",
+          amountRaw: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+          directionForCaller: "APPROVAL",
+          isUnlimited: true
+        }
+      ],
+      warnings: ["UNLIMITED_APPROVAL_DETECTED"],
+      touchedTokenVerdicts: [{ symbol: "USDC", score: 99, verdict: "VERIFIED CLEAR", isHoneypot: false, sellTaxPercent: 0 }],
+      provenance: { chainId: 8453, attestationSha256: "0x<keccak256-digest>", sourcesAgreed: ["eth_simulateV1", "transfer_log_diff", "abi_decoder"] }
+    }
+  },
+  "/token-security": {
+    priceUsd: "0.005",
+    sample: {
+      chain: "base",
+      address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      symbol: "USDC",
+      score: 99,
+      verdict: "VERIFIED CLEAR",
+      recommendedAgentAction: "EXECUTE_SAFE",
+      isProxy: true,
+      buyTaxPercent: 0,
+      sellTaxPercent: 0,
+      isHoneypot: false
+    }
+  },
+  "/token-verdict": {
+    priceUsd: "0.005",
+    sample: {
+      chain: "base",
+      address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      symbol: "USDC",
+      grade: "A",
+      score: 99,
+      recommendedAgentAction: "EXECUTE_SAFE",
+      summary: "Verified proxy USDC with 0% buy/sell tax and no honeypot traps.",
+      cardUrl: "https://api.nullclear.dev/v1/verdict-card/base/0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    }
+  },
+  "/inspect": {
+    priceUsd: "0.005",
+    sample: {
+      chain: "base",
+      address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      isProxy: true,
+      proxyType: "EIP-1967",
+      implementationAddress: "0x<impl-address>",
+      functionSelectorsCount: 42,
+      hasSelfDestruct: false,
+      hasDelegateCall: true
+    }
+  },
+  "/due-diligence": {
+    priceUsd: "0.10",
+    sample: {
+      chain: "base",
+      recommendedAgentAction: "EXECUTE_SAFE",
+      clearanceGrade: "A",
+      score: 99,
+      forensicsSummary: "7-chain consensus + proxy/ABI/CFG + deployer delta synthesis.",
+      eip712ClearanceCertificate: { domain: "NullClearDueDiligence", signature: "0x<eip712-signature>" }
+    }
+  },
+  "/wallet-risk": {
+    priceUsd: "0.005",
+    sample: {
+      address: "0x000000000000000000000000000000000000dead",
+      riskScore: 12,
+      verdict: "LOW_RISK",
+      sanctioned: false,
+      washTradeFlag: false
+    }
+  },
+  "/market-oracle": {
+    priceUsd: "0.005",
+    sample: {
+      pair: "ETH-USD",
+      priceUsd: 3420.15,
+      spreadBps: 1.2,
+      sources: ["coinbase", "kraken", "binance"]
+    }
+  }
+};
+
 // Content negotiation for human browsers clicking /v1/bazaar/* links directly
 bazaarRouter.use("*", async (c, next) => {
-  const path = new URL(c.req.url).pathname;
+  const url = new URL(c.req.url);
+  const path = url.pathname;
+  if (c.req.method === "GET" && url.searchParams.get("sample") === "1") {
+    const matchedKey = Object.keys(BAZAAR_SAMPLE_PREVIEWS).find((k) => path.endsWith(k));
+    if (matchedKey) {
+      const preview = BAZAAR_SAMPLE_PREVIEWS[matchedKey];
+      return c.json({
+        ok: true,
+        sample_preview: true,
+        endpoint: `/v1/bazaar${matchedKey}`,
+        priceUsd: preview.priceUsd,
+        currency: "USDC",
+        network: "eip155:8453",
+        note: "Zero-cost redacted schema preview. Settle via x402 PAYMENT-SIGNATURE header or Bearer nc_live_... Prepaid Pass (POST https://api.nullclear.dev/v1/pass/buy).",
+        sample: preview.sample
+      });
+    }
+  }
   if (path.endsWith("/buy-pass")) {
     await next();
     return;

@@ -175,9 +175,15 @@ ${cardLines}
 - \`POST https://api.nullclear.dev/v1/policy/cosign\` - Non-custodial EIP-712 \`PolicyApproval\` co-signer enforcing spend/tax/drainer invariants ($0.02 USDC / 2 credits).
 - \`POST https://api.nullclear.dev/v1/monitors\` - 30-day continuous Watchtower monitor for proxy upgrades, tax spikes, LP pulls, and Solana mint/freeze hooks ($1.00 USDC / 50 credits).
 
-### x402 Schema-Escrow Clearinghouse & MCP Server
+### x402 Schema-Escrow Clearinghouse & MCP Servers
 - \`POST https://api.nullclear.dev/v1/clear\` (alias \`/v1/escrow\`) - Deferred EIP-3009 x402 escrow with JSON Schema Draft-07, numeric/staleness invariants, LLM refusal guard, and multi-seller failover (50 bps / 0.5% fee on settled calls; $0 charged on void).
-- \`https://api.nullclear.dev/mcp\` (\`npx -y @nullclear/mcp@latest\`) - Remote HTTP & stdio MCP server exposing ${MCP_TOOLS.length} tools: ${mcpToolNames}.
+- \`https://api.nullclear.dev/mcp\` (\`npx -y @nullclear/mcp@latest\`) - Full remote HTTP & stdio MCP server exposing ${MCP_TOOLS.length} tools: ${mcpToolNames}.
+- **Low-Context Vertical MCP Surfaces** (70-78% smaller tool schemas for focused agents):
+  - \`https://api.nullclear.dev/mcp/guard\` (3 tools: pre-sign firewall, decode, simulate)
+  - \`https://api.nullclear.dev/mcp/scan\` (3 tools: 7-chain scan, inspect proxy/ABI, paid Bazaar audit)
+  - \`https://api.nullclear.dev/mcp/escrow\` (4 tools: x402 schema escrow, wallet risk, ERC-8004 reputation, KYA mandate)
+- **Zero-Auth Schema Previews (\`?sample=1\`)**: Append \`?sample=1\` to any paid GET endpoint (\`/v1/bazaar/guard?sample=1\`, \`/v1/bazaar/token-security?sample=1\`, \`/v1/bazaar/token-verdict?sample=1\`, \`/v1/bazaar/inspect?sample=1\`, \`/v1/bazaar/due-diligence?sample=1\`, \`/v1/bazaar/wallet-risk?sample=1\`, \`/v1/bazaar/market-oracle?sample=1\`) to inspect exact JSON output schemas before paying.
+- **Interactive x402 Playground**: \`https://tryponcho.com/m/api.nullclear.dev\`.
 
 ## Canonical Web Hubs & Pricing Summary
 - **Developer Portal (nullclear.dev)**: \`https://nullclear.dev/\` - Pre-Sign Firewall, EIP-712 Policy Co-Signer, and zero-key quickstart.
