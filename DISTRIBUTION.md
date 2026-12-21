@@ -117,19 +117,19 @@ Submit to the x402 ecosystem directory repository or ecosystem index:
 
 ## 4. MCP Server Registries (Official MCP Registry, Smithery.ai, Glama.ai)
 
-The NullClear Model Context Protocol server (`v1.5.0`) is packaged as [`@nullclear/mcp`](https://www.npmjs.com/package/@nullclear/mcp), hosted over Streamable HTTP at `https://api.nullclear.dev/mcp`, published on Official MCP Registry (`io.github.Nullclear-Protocol/nullclear` via GitHub Actions OIDC), and configured via [`server.json`](./server.json), [`smithery.json`](./smithery.json), and [`glama.json`](./glama.json) (plus `https://api.nullclear.dev/.well-known/glama.json`, `/.well-known/mcp.json`, and `/.well-known/mcp/server-card.json`).
+The NullClear Model Context Protocol server (`v1.7.0`) is packaged as [`@nullclear/mcp`](https://www.npmjs.com/package/@nullclear/mcp), hosted over Streamable HTTP at `https://api.nullclear.dev/mcp` (plus low-context verticals `/mcp/guard`, `/mcp/scan`, `/mcp/escrow`), published on Official MCP Registry (`io.github.Nullclear-Protocol/nullclear` via GitHub Actions OIDC), and configured via [`server.json`](./server.json), [`smithery.json`](./smithery.json), and [`glama.json`](./glama.json) (plus `https://api.nullclear.dev/.well-known/glama.json`, `/.well-known/mcp.json`, and `/.well-known/mcp/server-card.json`).
 
 ### Official MCP Registry (`modelcontextprotocol/registry`)
 Automated via [`.github/workflows/mcp-registry.yml`](./.github/workflows/mcp-registry.yml) (`github-oidc`) using [`server.json`](./server.json) pointing to:
-- Remote Streamable HTTP: `https://api.nullclear.dev/mcp`
-- npm Package: `@nullclear/mcp` (`1.5.0`, binary: `nullclear-mcp`)
+- Remote Streamable HTTP: `https://api.nullclear.dev/mcp` (verticals: `/mcp/guard`, `/mcp/scan`, `/mcp/escrow`)
+- npm Package: `@nullclear/mcp` (`1.7.0`, binaries: `nullclear-mcp`, `nullclear`)
 - Config file: `server.json` / `packages/mcp-server/server.json`
 
 ### Glama.ai & Smithery.ai Installation & Indexing
 - **Glama (`Nullclear-Protocol/nullclear`):** Reads [`glama.json`](./glama.json) and `https://api.nullclear.dev/.well-known/glama.json`.
 - **Smithery.ai (`smithery` CLI):** Publishes self-hosted Streamable HTTP endpoint `https://api.nullclear.dev/mcp`:
 ```bash
-npx -y @nullclear/mcp@1.5.0
+npx -y @nullclear/mcp@1.7.0
 ```
 
 ### Direct Claude Desktop / Cursor Configuration (`claude_desktop_config.json`)
@@ -138,7 +138,7 @@ npx -y @nullclear/mcp@1.5.0
   "mcpServers": {
     "nullclear": {
       "command": "npx",
-      "args": ["-y", "@nullclear/mcp@1.5.0"],
+      "args": ["-y", "@nullclear/mcp@1.7.0"],
       "env": {
         "BUYER_PRIVATE_KEY": "<OPTIONAL_AGENT_PRIVATE_KEY_FOR_PAYMENTS>",
         "ARBITER_URL": "https://api.nullclear.dev"
@@ -148,7 +148,7 @@ npx -y @nullclear/mcp@1.5.0
 }
 ```
 
-### Exposed MCP Tools (14 Tools, v1.6.0+)
+### Exposed MCP Tools (14 Tools, v1.7.0)
 0. **`nullclear_preflight_guard`** *(1-Call Kill-Shot)*: Composite pre-sign firewall (`POST /v1/guard`) — recursively unwraps Multicall3/Universal Router/Safe calldata or EIP-712 Permits or Solana wire txs, runs stateful `eth_simulateV1` / Solana `simulateTransaction` with asset balance diffs, and scans all touched tokens across 7 chains.
 1. **`nullclear_scan_token`**: Free-tier 7-chain (`base`, `eth`, `arbitrum`, `optimism`, `polygon`, `bsc`, `solana`) token, Token-2022 extension, and rug-pull audit (`GET /v1/scan/:chain/:address`).
 2. **`nullclear_inspect_contract`**: EVM proxy slot (`EIP-1967`/`1822`/`Beacon`/`Diamond`/`Safe`), Sourcify v2 ABI, batch OpenChain selector, and bytecode CFG risk analyzer (`GET /v1/inspect/:chain/:address`).

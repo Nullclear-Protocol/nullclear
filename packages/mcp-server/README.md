@@ -6,12 +6,31 @@
 [![NullClear Arbiter MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Nullclear-Protocol/nullclear/badges/score.svg)](https://glama.ai/mcp/servers/Nullclear-Protocol/nullclear)
 [![NullClear Arbiter MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Nullclear-Protocol/nullclear/badges/card.svg)](https://glama.ai/mcp/servers/Nullclear-Protocol/nullclear)
 
-Model Context Protocol (MCP) server v1.6.0 enabling autonomous AI agents (Claude Code, Claude Desktop, Cursor, Gemini, OpenAI Agents) to run a **7-chain Pre-Sign Transaction Firewall** (`base`, `eth`, `arbitrum`, `optimism`, `polygon`, `bsc`, `solana`), bytecode/revert inspection, stateful simulation, and non-custodial x402 deferred escrow clearing.
+Model Context Protocol (MCP) server and safe x402 `fetch` CLI **v1.7.0** enabling autonomous AI agents (Claude Code, Claude Desktop, Cursor, Gemini, OpenAI Agents) to run a **7-chain Pre-Sign Transaction Firewall** (`base`, `eth`, `arbitrum`, `optimism`, `polygon`, `bsc`, `solana`), bytecode/revert inspection, stateful simulation, and non-custodial x402 deferred escrow clearing.
 
-## Remote Endpoint (Zero-Install Streamable HTTP)
+## CLI Quickstart (Safe `fetch`, `scan`, `guard`)
 
 ```bash
+# Safe HTTP / x402 fetch (flags 5xx, empty bodies, and LLM refusals; auto-pays only with NULLCLEAR_PRIVATE_KEY)
+npx -y @nullclear/mcp fetch https://api.nullclear.dev/v1/bazaar/guard --sample
+
+# 1-call 7-chain pre-sign transaction firewall (10 free calls/day/IP, zero key)
+npx -y @nullclear/mcp guard --chain base --to 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 --data 0x095ea7b3...
+
+# 7-chain token security & tax audit
+npx -y @nullclear/mcp scan base 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913
+```
+
+## Remote Endpoints (Zero-Install Streamable HTTP)
+
+```bash
+# Full 14-tool MCP server
 claude mcp add --transport http nullclear https://api.nullclear.dev/mcp
+
+# Low-context vertical MCP surfaces (70-78% smaller tool schemas)
+claude mcp add --transport http nullclear-guard  https://api.nullclear.dev/mcp/guard   # 3 tools: guard, decode, simulate
+claude mcp add --transport http nullclear-scan   https://api.nullclear.dev/mcp/scan    # 3 tools: scan, inspect, audit
+claude mcp add --transport http nullclear-escrow https://api.nullclear.dev/mcp/escrow  # 4 tools: escrow, wallet, score, KYA
 ```
 
 ## Exposed Tools (14 Curated Tools)

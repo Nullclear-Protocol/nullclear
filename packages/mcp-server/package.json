@@ -2,19 +2,32 @@
   "name": "@nullclear/mcp",
   "version": "1.7.0",
   "mcpName": "io.github.Nullclear-Protocol/nullclear",
-  "description": "Model Context Protocol server for 7-chain Pre-Sign Transaction Firewall, Guarded RPC, Forensics & x402 Escrow",
+  "description": "Pre-sign transaction firewall, safe x402 fetch CLI, 7-chain forensics, and low-context MCP server for AI agents",
   "license": "MIT",
-  "author": "NullClear Protocol <contact@nullclear.dev>",
+  "author": "NullClear Protocol <ops@nullclear.dev>",
   "homepage": "https://nullclear.dev",
   "keywords": [
     "mcp",
     "model-context-protocol",
     "x402",
+    "agentcash",
+    "fetch",
+    "cli",
+    "firewall",
+    "pre-sign",
+    "transaction-simulator",
+    "eip-712",
     "erc-8004",
     "agent-payments",
     "escrow",
+    "honeypot",
+    "security",
+    "defi",
+    "ai-agent",
     "reputation",
     "base",
+    "solana",
+    "usdc",
     "smithery"
   ],
   "bugs": {
@@ -28,7 +41,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "nullclear-mcp": "./dist/index.js"
+    "nullclear-mcp": "./dist/index.js",
+    "nullclear": "./dist/index.js"
   },
   "files": [
     "dist",

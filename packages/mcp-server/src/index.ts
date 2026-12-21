@@ -1289,7 +1289,229 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
+function printCliHelp() {
+  console.log(`NullClear CLI & MCP Server v1.7.0
+Non-custodial safety rail for AI agent wallets: pre-sign firewall + safe x402 fetch.
+
+Usage:
+  npx -y @nullclear/mcp                             Start stdio MCP server (14 tools)
+  npx -y @nullclear/mcp fetch <url> [options]       Safe x402/HTTP fetch (0-loss refusal/5xx guard)
+  npx -y @nullclear/mcp scan <chain> <address>      7-chain token security & tax audit (free tier)
+  npx -y @nullclear/mcp guard --to <addr> [options] 1-call pre-sign tx firewall (free tier)
+  npx -y @nullclear/mcp --version                   Print version
+
+Fetch options:
+  --method <GET|POST|...>   HTTP method (default: GET)
+  --body <json>             Request body string
+  --header "Key: Value"     Extra header (repeatable)
+  --sample                  Append ?sample=1 schema preview for supported x402 endpoints
+  --raw                     Print response body only (no metadata footer)
+
+Guard options:
+  --chain <chain>           base|eth|arbitrum|optimism|polygon|bsc|solana (default: base)
+  --from <addr>             Sender address
+  --to <addr>               Target contract address
+  --data <hex>              Calldata hex (default: 0x)
+  --value <wei>             Native value (default: 0x0)
+
+Low-context remote MCP endpoints (zero install):
+  https://api.nullclear.dev/mcp/guard   (3 tools: guard, decode, simulate)
+  https://api.nullclear.dev/mcp/scan    (3 tools: scan, inspect, paid audit)
+  https://api.nullclear.dev/mcp/escrow  (4 tools: escrow, wallet risk, reputation, KYA)
+
+Env vars (optional):
+  NULLCLEAR_API_KEY       Prepaid Pass key (nc_live_...) for <5ms KV auth
+  NULLCLEAR_PRIVATE_KEY   0x private key for automatic EIP-3009 x402 settlement
+  ARBITER_URL             Override API base (default: https://api.nullclear.dev)`);
+}
+
+function getArgValue(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1 || idx + 1 >= args.length) return undefined;
+  return args[idx + 1];
+}
+
+function getAllArgValues(args: string[], flag: string): string[] {
+  const vals: string[] = [];
+  for (let i = 0; i < args.length - 1; i++) {
+    if (args[i] === flag) vals.push(args[i + 1]);
+  }
+  return vals;
+}
+
+const REFUSAL_PATTERNS = [
+  /as an ai language model/i,
+  /i cannot fulfill this request/i,
+  /i am unable to assist/i
+];
+
+async function runCli(argv: string[]): Promise<boolean> {
+  const cmd = (argv[0] || "").trim();
+  if (!cmd) return false;
+
+  if (cmd === "--help" || cmd === "-h" || cmd === "help") {
+    printCliHelp();
+    return true;
+  }
+
+  if (cmd === "--version" || cmd === "-v" || cmd === "version") {
+    console.log("1.7.0");
+    return true;
+  }
+
+  if (cmd === "scan") {
+    const chain = argv[1];
+    const address = argv[2];
+    if (!chain || !address) {
+      console.error("Usage: nullclear scan <chain> <address>");
+      process.exitCode = 1;
+      return true;
+    }
+    const headers: Record<string, string> = {};
+    if (CONFIGURED_API_KEY) headers["Authorization"] = `Bearer ${CONFIGURED_API_KEY}`;
+    const res = await fetch(`${ARBITER_URL}/v1/scan/${encodeURIComponent(chain)}/${encodeURIComponent(address)}`, {
+      headers
+    });
+    const text = await res.text();
+    console.log(text);
+    if (!res.ok) process.exitCode = 1;
+    return true;
+  }
+
+  if (cmd === "guard") {
+    const chain = getArgValue(argv, "--chain") || "base";
+    const from = getArgValue(argv, "--from");
+    const to = getArgValue(argv, "--to");
+    const data = getArgValue(argv, "--data") || "0x";
+    const value = getArgValue(argv, "--value") || "0x0";
+    if (!to) {
+      console.error("Usage: nullclear guard --to <address> [--chain base] [--from <addr>] [--data <hex>] [--value <wei>]");
+      process.exitCode = 1;
+      return true;
+    }
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (CONFIGURED_API_KEY) headers["Authorization"] = `Bearer ${CONFIGURED_API_KEY}`;
+    const res = await fetch(`${ARBITER_URL}/v1/guard`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ chain, ...(from ? { from } : {}), to, data, value })
+    });
+    const text = await res.text();
+    console.log(text);
+    const attestation = res.headers.get("X-NullClear-Attestation");
+    if (attestation) {
+      console.error(`[nullclear] X-NullClear-Attestation: ${attestation}`);
+    }
+    if (!res.ok) process.exitCode = 1;
+    return true;
+  }
+
+  if (cmd === "fetch") {
+    let targetUrl = argv[1];
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+      console.error("Usage: nullclear fetch <https://url> [--method GET|POST] [--body <json>] [--header \"K: V\"] [--sample] [--raw]");
+      process.exitCode = 1;
+      return true;
+    }
+    if (argv.includes("--sample")) {
+      const u = new URL(targetUrl);
+      if (!u.searchParams.has("sample")) u.searchParams.set("sample", "1");
+      targetUrl = u.toString();
+    }
+    const method = (getArgValue(argv, "--method") || "GET").toUpperCase();
+    const body = getArgValue(argv, "--body");
+    const raw = argv.includes("--raw");
+    const headers: Record<string, string> = {};
+    for (const h of getAllArgValues(argv, "--header")) {
+      const colon = h.indexOf(":");
+      if (colon > 0) headers[h.slice(0, colon).trim()] = h.slice(colon + 1).trim();
+    }
+    if (CONFIGURED_API_KEY && !headers["Authorization"]) {
+      headers["Authorization"] = `Bearer ${CONFIGURED_API_KEY}`;
+    }
+    if (body && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    const startMs = Date.now();
+    const fetcher = CONFIGURED_PRIVATE_KEY
+      ? createNullClearFetch({
+          accountOrPrivateKey: CONFIGURED_PRIVATE_KEY,
+          chainId: 8453,
+          arbiterUrl: ARBITER_URL
+        })
+      : fetch;
+
+    const res = await fetcher(targetUrl, {
+      method,
+      headers,
+      ...(body && method !== "GET" && method !== "HEAD" ? { body } : {})
+    });
+    const text = await res.text();
+    const elapsedMs = Date.now() - startMs;
+
+    if (res.status === 402) {
+      const pr = res.headers.get("PAYMENT-REQUIRED") || res.headers.get("X-Payment-Required");
+      console.log(text);
+      if (!raw) {
+        console.error(`[nullclear] HTTP 402 Payment Required (${elapsedMs}ms).`);
+        if (pr) {
+          try {
+            const decoded = JSON.parse(Buffer.from(pr, "base64").toString("utf8"));
+            const opt = decoded?.accepts?.[0];
+            if (opt) {
+              const usd = (Number(opt.amount || opt.maxAmountRequired || 0) / 1_000_000).toFixed(4);
+              console.error(`[nullclear] Price: $${usd} USDC | Network: ${opt.network} | PayTo: ${opt.payTo}`);
+            }
+          } catch {}
+        }
+        console.error(`[nullclear] Retry with NULLCLEAR_PRIVATE_KEY=0x... for automatic EIP-3009 settlement, or NULLCLEAR_API_KEY=nc_live_... for <5ms Prepaid Pass auth.`);
+      }
+      process.exitCode = 2;
+      return true;
+    }
+
+    const looksLikeRefusal = REFUSAL_PATTERNS.some((rx) => rx.test(text));
+    if (res.status >= 500 || !text.trim() || looksLikeRefusal) {
+      if (text) console.log(text);
+      if (!raw) {
+        console.error(
+          `[nullclear] GUARD_BLOCKED (${res.status}, ${elapsedMs}ms): ${
+            res.status >= 500
+              ? "Upstream 5xx error"
+              : !text.trim()
+                ? "Empty response body"
+                : "Detected LLM refusal text"
+          }. Escrow-protected calls void with $0 charged.`
+        );
+      }
+      process.exitCode = 1;
+      return true;
+    }
+
+    console.log(text);
+    if (!raw) {
+      const receiptUrl = res.headers.get("X-NullClear-Receipt-Url");
+      const attestation = res.headers.get("X-NullClear-Attestation");
+      console.error(
+        `[nullclear] HTTP ${res.status} OK (${elapsedMs}ms)${attestation ? ` | attestation=${attestation}` : ""}${receiptUrl ? ` | receipt=${receiptUrl}` : ""}`
+      );
+    }
+    return true;
+  }
+
+  console.error(`Unknown command: ${cmd}\n`);
+  printCliHelp();
+  process.exitCode = 1;
+  return true;
+}
+
 async function main() {
+  const cliArgs = process.argv.slice(2);
+  if (cliArgs.length > 0) {
+    await runCli(cliArgs);
+    return;
+  }
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
