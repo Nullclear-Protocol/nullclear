@@ -20,7 +20,7 @@ const client = new NullClearClient({ arbiterUrl: ARBITER_URL, apiKey: CONFIGURED
 const server = new Server(
   {
     name: "nullclear-mcp-server",
-    version: "1.6.0"
+    version: "1.7.0"
   },
   {
     capabilities: {

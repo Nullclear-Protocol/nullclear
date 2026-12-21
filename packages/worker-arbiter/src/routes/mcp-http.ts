@@ -743,7 +743,7 @@ function handleMcpGet(c: any, vertical?: string) {
   return c.json({
     status: "active",
     name: vertical ? `nullclear-mcp-${vertical}` : "nullclear-mcp",
-    version: "1.6.0",
+    version: "1.7.0",
     protocolVersion: "2024-11-05",
     description:
       spec?.description ||
@@ -1776,7 +1776,7 @@ async function handleMcpPost(c: any, vertical?: string) {
         },
         serverInfo: {
           name: vertical ? `nullclear-mcp-${vertical}` : "nullclear-mcp",
-          version: "1.6.0",
+          version: "1.7.0",
           description:
             verticalSpec?.description ||
             "7-chain Pre-Execution Firewall, Guarded JSON-RPC, proxy/ABI inspector, calldata/EIP-712 decoder, stateful simulator & x402 schema-escrow arbiter"
