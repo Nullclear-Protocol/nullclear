@@ -38,6 +38,23 @@ describe("Low-context vertical MCP endpoints and zero-auth ?sample=1 previews", 
 
     const badRes = await app.fetch(new Request("https://api.nullclear.dev/mcp/nonexistent"), testEnv);
     expect(badRes.status).toBe(404);
+
+    // Out-of-scope tools/call on a vertical endpoint must be rejected cleanly
+    const oosRes = await app.fetch(
+      new Request("https://api.nullclear.dev/mcp/guard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 99,
+          method: "tools/call",
+          params: { name: "nullclear_scan_token", arguments: { chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" } }
+        })
+      }),
+      testEnv
+    );
+    const oosJson: any = await oosRes.json();
+    expect(oosJson.error?.code).toBe(-32601);
   });
 
   it("returns zero-auth ?sample=1 previews on paid Bazaar routes without weakening strict 402 default", async () => {

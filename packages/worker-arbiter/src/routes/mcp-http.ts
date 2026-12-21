@@ -947,6 +947,22 @@ async function handleMcpPost(c: any, vertical?: string) {
     const toolName = TOOL_DISPATCH_ALIASES[rawToolName] ?? rawToolName;
     const args = params?.arguments || {};
 
+    if (verticalSpec) {
+      const allowedDispatches = new Set(
+        verticalSpec.tools.map((t) => TOOL_DISPATCH_ALIASES[t] ?? t)
+      );
+      if (!allowedDispatches.has(toolName)) {
+        return c.json({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32601,
+            message: `Tool '${rawToolName}' is not exposed on /mcp/${vertical}. Available tools: ${verticalSpec.tools.join(", ")}. Use /mcp for the full toolset.`
+          }
+        });
+      }
+    }
+
     try {
       // Zero-Key Tool 1: scan_token_forensics
       if (toolName === "scan_token_forensics") {

@@ -22,9 +22,16 @@ const MAX_TOXICITY = Number(getFlag("--max-toxicity", "45"));
 const NULLCLEAR_API = (process.env.ARBITER_URL || "https://api.nullclear.dev").replace(/\/$/, "");
 const CLOBRADAR_API = "https://api.clobradar.com";
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 async function checkNullClear() {
   if (isSample) {
-    const res = await fetch(`${NULLCLEAR_API}/v1/bazaar/guard?sample=1`);
+    const res = await fetch(`${NULLCLEAR_API}/v1/bazaar/guard?sample=1`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+    if (!res.ok) {
+      return { source: "nullclear-sample", recommendedAgentAction: "ABORT_UPSTREAM_ERROR", status: res.status, raw: null };
+    }
     const json = await res.json();
     return {
       source: "nullclear-sample",
@@ -47,8 +54,18 @@ async function checkNullClear() {
   const res = await fetch(`${NULLCLEAR_API}/v1/guard`, {
     method: "POST",
     headers,
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   });
+  if (!res.ok) {
+    return {
+      source: "nullclear-live",
+      recommendedAgentAction: res.status === 402 ? "ABORT_PAYMENT_REQUIRED" : "ABORT_UPSTREAM_ERROR",
+      status: res.status,
+      attestation: null,
+      raw: null
+    };
+  }
   const json = await res.json();
   return {
     source: "nullclear-live",
@@ -63,10 +80,21 @@ async function checkClobRadar() {
   if (process.env.CLOBRADAR_API_KEY) {
     headers["Authorization"] = `Bearer ${process.env.CLOBRADAR_API_KEY}`;
   }
-  const qs = isSample ? "?sample=1" : `?condition_id=${encodeURIComponent(getFlag("--condition-id", ""))}`;
+  const conditionId = getFlag("--condition-id", "");
+  const qs = isSample
+    ? "?sample=1"
+    : conditionId
+      ? `?condition_id=${encodeURIComponent(conditionId)}`
+      : "";
   const [spreadRes, toxRes] = await Promise.all([
-    fetch(`${CLOBRADAR_API}/api/x402/spread-guard${qs}`, { headers }),
-    fetch(`${CLOBRADAR_API}/api/x402/toxicity-check${qs}`, { headers })
+    fetch(`${CLOBRADAR_API}/api/x402/spread-guard${qs}`, {
+      headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    }),
+    fetch(`${CLOBRADAR_API}/api/x402/toxicity-check${qs}`, {
+      headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    })
   ]);
 
   if (spreadRes.status === 402 || toxRes.status === 402) {
@@ -77,16 +105,30 @@ async function checkClobRadar() {
     };
   }
 
+  if (!spreadRes.ok || !toxRes.ok) {
+    return {
+      paymentRequired: false,
+      guardStatus: "upstream_error",
+      safeToQuote: false,
+      spreadStatus: spreadRes.status,
+      toxicityStatus: toxRes.status,
+      toxicityScore: 100,
+      regimeBand: "unknown"
+    };
+  }
+
   const spreadJson = await spreadRes.json();
   const toxJson = await toxRes.json();
   const guard = (spreadJson.sample?.guards || spreadJson.guards || [])[0] || {};
   const pool = (toxJson.sample?.pools || toxJson.pools || [])[0] || {};
+  const rawScore = Number(pool.toxicity_score_0_100 ?? guard.toxicity_score_0_100 ?? 100);
+  const toxicityScore = Number.isFinite(rawScore) && rawScore >= 0 ? rawScore : 100;
 
   return {
     paymentRequired: false,
     guardStatus: guard.guard_status || "unknown",
     safeToQuote: Boolean(guard.safe_to_quote),
-    toxicityScore: Number(pool.toxicity_score_0_100 ?? guard.toxicity_score_0_100 ?? 100),
+    toxicityScore,
     regimeBand: pool.regime_band || "unknown"
   };
 }
