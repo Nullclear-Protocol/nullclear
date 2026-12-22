@@ -113,6 +113,8 @@ app.use(
       "X-NullClear-Attestation",
       "X-NullClear-Deliverable-SHA256",
       "X-NullClear-Receipt-Signature",
+      "X-NullClear-Receipt-Signer",
+      "X-NullClear-Request-SHA256",
       "X-NullClear-Receipt-Url",
       "X-NullClear-Verified",
       "X-NullClear-Verified-KYA",

@@ -13,6 +13,7 @@ import {
   buildWwwAuthenticateX402Header
 } from "../utils/x402-headers.js";
 import { keccak256, stringToHex } from "viem";
+import { signGuardDecisionReceipt } from "../services/attestation.js";
 import { attachReceiptHeader } from "./receipt.js";
 import { renderDevFirewallHtml } from "../ui/dev-firewall.js";
 import { renderDevX402Html } from "../ui/dev-x402.js";
@@ -569,7 +570,23 @@ forensicsRouter.get("/v1/guard", async (c) => {
       },
       c.env
     );
+    const rawQuery = new URL(c.req.url).search;
+    const unsignedJson = JSON.stringify(guardResult);
+    const signedReceipt = await signGuardDecisionReceipt({
+      rawRequest: rawQuery,
+      unsignedResponseJson: unsignedJson,
+      guardResult,
+      requestKind: "get_query",
+      arbiterPrivateKey: c.env?.ARBITER_PRIVATE_KEY,
+      environment: c.env?.ENVIRONMENT
+    });
     c.header("X-NullClear-Attestation", guardResult.provenance.attestationSha256);
+    if (signedReceipt) {
+      c.header("X-NullClear-Receipt-Signature", signedReceipt.signature);
+      c.header("X-NullClear-Receipt-Signer", signedReceipt.signerAddress);
+      c.header("X-NullClear-Request-SHA256", signedReceipt.eip712.message.requestSha256);
+      return c.json({ ...guardResult, signedReceipt });
+    }
     return c.json(guardResult);
   }
 
@@ -634,9 +651,11 @@ forensicsRouter.get("/v1/guard", async (c) => {
 });
 
 forensicsRouter.post("/v1/guard", async (c) => {
+  let rawRequestBody = "";
   let body: any = {};
   try {
-    body = await c.req.json();
+    rawRequestBody = await c.req.text();
+    if (rawRequestBody) body = JSON.parse(rawRequestBody);
   } catch {}
 
   if (
@@ -681,7 +700,22 @@ forensicsRouter.post("/v1/guard", async (c) => {
     },
     c.env
   );
+  const unsignedJson = JSON.stringify(guardResult);
+  const signedReceipt = await signGuardDecisionReceipt({
+    rawRequest: rawRequestBody,
+    unsignedResponseJson: unsignedJson,
+    guardResult,
+    requestKind: "post_body",
+    arbiterPrivateKey: c.env?.ARBITER_PRIVATE_KEY,
+    environment: c.env?.ENVIRONMENT
+  });
   c.header("X-NullClear-Attestation", guardResult.provenance.attestationSha256);
+  if (signedReceipt) {
+    c.header("X-NullClear-Receipt-Signature", signedReceipt.signature);
+    c.header("X-NullClear-Receipt-Signer", signedReceipt.signerAddress);
+    c.header("X-NullClear-Request-SHA256", signedReceipt.eip712.message.requestSha256);
+    return c.json({ ...guardResult, signedReceipt });
+  }
   return c.json(guardResult);
 });
 
