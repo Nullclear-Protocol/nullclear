@@ -508,7 +508,7 @@ export function renderSafePayDealRoomHtml(dealId: string): string {
       document.getElementById("signDualLockBtn").addEventListener("click", async () => {
         const msgEl = document.getElementById("lockStatusMsg");
         if (!window.ethereum) {
-          msgEl.textContent = "No injected wallet found â€” executing Sandbox EIP-3009 Dual Lock...";
+          msgEl.textContent = "No injected wallet found - executing Sandbox EIP-3009 Dual Lock...";
           document.getElementById("instantSandboxLockBtn").click();
           return;
         }

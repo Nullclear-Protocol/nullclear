@@ -79,4 +79,24 @@ describe("Low-context vertical MCP endpoints and zero-auth ?sample=1 previews", 
     expect(llms).toContain("https://api.nullclear.dev/mcp/guard");
     expect(llms).toContain("/v1/bazaar/guard?sample=1");
   });
+
+  it("advertises 1.7.0 across discovery manifests and emits zero UTF-8 mojibake", async () => {
+    const mojibakeRx = /â€|Ã¢|Ã°|Â·|\uFFFD/;
+    for (const p of ["/.well-known/mcp.json", "/.well-known/mcp/server-card.json", "/mcp/server-card"]) {
+      const res = await app.fetch(new Request(`https://api.nullclear.dev${p}`), testEnv);
+      expect(res.status).toBe(200);
+      const raw = await res.text();
+      expect(raw).not.toMatch(mojibakeRx);
+      const json = JSON.parse(raw);
+      expect(json.version).toBe("1.7.0");
+      expect(json.verticalEndpoints?.guard).toBe("https://api.nullclear.dev/mcp/guard");
+    }
+
+    for (const p of ["/agents.md", "/.well-known/agents.md", "/llms.txt", "/openapi.json", "/.well-known/agent.json"]) {
+      const res = await app.fetch(new Request(`https://api.nullclear.dev${p}`), testEnv);
+      expect(res.status).toBe(200);
+      const raw = await res.text();
+      expect(raw).not.toMatch(mojibakeRx);
+    }
+  });
 });

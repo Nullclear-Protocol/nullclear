@@ -336,7 +336,7 @@ const getX402Manifest = async (c: any) => {
                   grade: "A",
                   securityScore: 99,
                   oneLineVerdict:
-                    "SAFE (A Â· 99/100): USDC on BASE â€” 0%/0% buy/sell tax, no honeypot, non-proxy bytecode, $103.1K DEX liquidity.",
+                    "SAFE (A · 99/100): USDC on BASE - 0%/0% buy/sell tax, no honeypot, non-proxy bytecode, $103.1K DEX liquidity.",
                   recommendedAgentAction: "EXECUTE_SAFE",
                   scorecardUrl: "https://nullclear.dev/verdict/base/0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
                   shareCardImageUrl:
@@ -1002,7 +1002,7 @@ discoveryRouter.get("/logo.png", serveSvgIcon);
 discoveryRouter.get("/opengraph-image.png", serveSvgIcon);
 
 // GET /agents.md & /.well-known/agents.md - Machine-readable bootstrap guide for autonomous agents
-export const getAgentsMd = () => `# NullClear Protocol â€” Autonomous Agent Bootstrap Guide (v2.2.0)
+export const getAgentsMd = () => `# NullClear Protocol - Autonomous Agent Bootstrap Guide (v2.2.0)
 
 - **ERC-8004 Official Identity**: Agent \`#124595\` on Base Mainnet (\`eip155:8453\`)
 - **OpenAPI Discovery Contract**: \`https://api.nullclear.dev/openapi.json\`
@@ -1020,7 +1020,7 @@ export const getAgentsMd = () => `# NullClear Protocol â€” Autonomous Agent
 ${CLAUDE_AGENTS_MD_RULE_SNIPPET}
 \`\`\`
 
-## 1. Zero-Key On-Chain Forensics & Calldata Decoder (10 Free Calls/Day/IP â€” Zero Headers)
+## 1. Zero-Key On-Chain Forensics & Calldata Decoder (10 Free Calls/Day/IP - Zero Headers)
 \`\`\`bash
 # Proxy-aware token & bytecode audit (<400 tokens JSON)
 curl -s https://api.nullclear.dev/v1/scan/base/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913
@@ -1032,18 +1032,18 @@ curl -s -H "Accept: text/markdown" https://nullclear.com/scan/base/0x833589fCD6e
 curl -s -X POST https://api.nullclear.dev/v1/decode -H "Content-Type: application/json" -d '{"input":"0x095ea7b3000000000000000000000000b586efcca41df27ad3873beca54da0c30bf04d5cffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","chain":"base"}'
 \`\`\`
 
-## 2. Native x402 Payable Intelligence Suite (Strict HTTP 402: \`$0.005â€“$0.10 USDC\` on Base; optional sandbox via \`x-nullclear-free-trial: true\`)
+## 2. Native x402 Payable Intelligence Suite (Strict HTTP 402: \`$0.005-$0.10 USDC\` on Base; optional sandbox via \`x-nullclear-free-trial: true\`)
 Any \`AgentCash\`, \`x402-fetch\`, or \`Coinbase AgentKit\` buyer agent can call these endpoints directly using standard HTTP 402 \`PAYMENT-SIGNATURE\` headers (or \`Bearer nc_live_...\` Prepaid Pass with \`X-Agent-Label\` fleet tracking and \`GET /v1/pass/export\` CSV/JSON ledger):
-1. \`POST https://api.nullclear.dev/v1/bazaar/guard\` â€” 1-Call Pre-Sign Transaction Firewall across 7 chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana): nested Multicall3/Universal Router/Safe decode, EIP-712 Permit/Seaport audit, Solana wire tx & stateful \`eth_simulateV1\` asset diffs (\`$0.005 USDC\`).
-2. \`GET https://api.nullclear.dev/v1/bazaar/inspect?chain=base&address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` â€” Multi-chain Proxy (EIP-1967/1822/Beacon/Diamond/Safe), Sourcify v2 + batch OpenChain ABI & bytecode CFG risk inspector (\`$0.005 USDC\`).
-3. \`GET https://api.nullclear.dev/v1/bazaar/token-security?chain=base&address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` â€” 7-chain (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana + Token-2022) token security, proxy resolution, liquidity, and honeypot scanner (\`$0.005 USDC\`).
-3b. \`GET https://api.nullclear.dev/v1/bazaar/token-verdict?chain=base&address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` â€” 7-chain A-F Token Verdict with concrete bytecode/tax/proxy one-liner and Edge-cached shareable SVG card URL (\`$0.005 USDC\`).
-4. \`POST https://api.nullclear.dev/v1/bazaar/scan-batch\` â€” 7-chain batch pre-flight security firewall scanning up to 15 unique tokens per \`$0.025 USDC\` call with D1 cache hits and aggregated \`EXECUTE_SAFE\` / \`ABORT_CRITICAL_TRAP\` verdicts.
-5. \`GET https://api.nullclear.dev/v1/bazaar/market-oracle?symbol=ETH\` â€” Live cross-verified crypto spot price (Coinbase + Binance) with deterministic spread invariant verification and cryptographic attestation.
-6. \`GET https://api.nullclear.dev/v1/bazaar/wallet-risk?address=0xfd74fF802EA0E735514C070AF04E0D6528deD145\` â€” Live Base Mainnet wallet counterparty & Sybil risk profiler (EOA vs contract, ETH/USDC balances, tx nonce count, ERC-8004 registration).
-7. \`GET / POST https://api.nullclear.dev/v1/bazaar/verified-fetch?url=https://api.coinbase.com/v2/prices/BTC-USD/spot\` â€” Anti-hallucination HTTP proxy that fetches any public HTTPS JSON endpoint, enforces LLM-refusal guards and numeric invariants, and returns signed attestations.
-8. \`GET / POST https://api.nullclear.dev/v1/bazaar/audit?agentId=124595\` â€” ERC-8004 agent Sybil reputation score, wash-trading cluster audit, and x402 escrow readiness check.
-9. \`POST https://api.nullclear.dev/v1/bazaar/verify\` â€” Verify an agent's JSON schema contract compatibility on Base Mainnet.
+1. \`POST https://api.nullclear.dev/v1/bazaar/guard\` - 1-Call Pre-Sign Transaction Firewall across 7 chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana): nested Multicall3/Universal Router/Safe decode, EIP-712 Permit/Seaport audit, Solana wire tx & stateful \`eth_simulateV1\` asset diffs (\`$0.005 USDC\`).
+2. \`GET https://api.nullclear.dev/v1/bazaar/inspect?chain=base&address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` - Multi-chain Proxy (EIP-1967/1822/Beacon/Diamond/Safe), Sourcify v2 + batch OpenChain ABI & bytecode CFG risk inspector (\`$0.005 USDC\`).
+3. \`GET https://api.nullclear.dev/v1/bazaar/token-security?chain=base&address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` - 7-chain (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana + Token-2022) token security, proxy resolution, liquidity, and honeypot scanner (\`$0.005 USDC\`).
+3b. \`GET https://api.nullclear.dev/v1/bazaar/token-verdict?chain=base&address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\` - 7-chain A-F Token Verdict with concrete bytecode/tax/proxy one-liner and Edge-cached shareable SVG card URL (\`$0.005 USDC\`).
+4. \`POST https://api.nullclear.dev/v1/bazaar/scan-batch\` - 7-chain batch pre-flight security firewall scanning up to 15 unique tokens per \`$0.025 USDC\` call with D1 cache hits and aggregated \`EXECUTE_SAFE\` / \`ABORT_CRITICAL_TRAP\` verdicts.
+5. \`GET https://api.nullclear.dev/v1/bazaar/market-oracle?symbol=ETH\` - Live cross-verified crypto spot price (Coinbase + Binance) with deterministic spread invariant verification and cryptographic attestation.
+6. \`GET https://api.nullclear.dev/v1/bazaar/wallet-risk?address=0xfd74fF802EA0E735514C070AF04E0D6528deD145\` - Live Base Mainnet wallet counterparty & Sybil risk profiler (EOA vs contract, ETH/USDC balances, tx nonce count, ERC-8004 registration).
+7. \`GET / POST https://api.nullclear.dev/v1/bazaar/verified-fetch?url=https://api.coinbase.com/v2/prices/BTC-USD/spot\` - Anti-hallucination HTTP proxy that fetches any public HTTPS JSON endpoint, enforces LLM-refusal guards and numeric invariants, and returns signed attestations.
+8. \`GET / POST https://api.nullclear.dev/v1/bazaar/audit?agentId=124595\` - ERC-8004 agent Sybil reputation score, wash-trading cluster audit, and x402 escrow readiness check.
+9. \`POST https://api.nullclear.dev/v1/bazaar/verify\` - Verify an agent's JSON schema contract compatibility on Base Mainnet.
 
 ## 3. Mode 1: Non-Custodial Schema-Escrow Clearinghouse (\`POST /v1/clear\`)
 When paying third-party x402 merchants, route your signed EIP-3009 authorization through \`POST https://api.nullclear.dev/v1/clear\`. NullClear validates HTTP status, Draft-07 JSON Schema, deterministic invariants (\`gt\`, \`lt\`, \`maxStalenessSeconds\`), and LLM refusal traps (\`rejectRefusals: true\`) BEFORE settling on-chain. If upstream fails or hallucinates, the signature is shredded in memory (\`$0.00\` charged).
@@ -1269,7 +1269,12 @@ const getMcpDiscoveryPayload = () => ({
   name: "NullClear MCP Server",
   package: "@nullclear/mcp",
   mcpName: "io.github.Nullclear-Protocol/nullclear",
-  version: "1.5.1",
+  version: "1.7.0",
+  verticalEndpoints: {
+    guard: "https://api.nullclear.dev/mcp/guard",
+    scan: "https://api.nullclear.dev/mcp/scan",
+    escrow: "https://api.nullclear.dev/mcp/escrow"
+  },
   transport: "streamable-http",
   url: "https://api.nullclear.dev/mcp",
   repository: "https://github.com/Nullclear-Protocol/nullclear",

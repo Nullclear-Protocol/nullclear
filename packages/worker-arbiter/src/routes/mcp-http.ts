@@ -767,7 +767,14 @@ function handleMcpGet(c: any, vertical?: string) {
 
 // GET /mcp - Health & Discovery Information
 mcpHttpRouter.get("/", (c) => handleMcpGet(c));
-mcpHttpRouter.get("/:vertical", (c) => handleMcpGet(c, c.req.param("vertical").toLowerCase()));
+mcpHttpRouter.get("/:vertical", async (c, next) => {
+  const v = c.req.param("vertical").toLowerCase();
+  if (v === "server-card") {
+    await next();
+    return;
+  }
+  return handleMcpGet(c, v);
+});
 
 mcpHttpRouter.delete("/", (c) => {
   return c.json({ status: "closed", endpoint: "https://api.nullclear.dev/mcp" });

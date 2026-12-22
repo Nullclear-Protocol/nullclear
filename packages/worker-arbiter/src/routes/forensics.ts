@@ -784,14 +784,14 @@ forensicsRouter.post("/v1/telegram/webhook", async (c) => {
     const scan = await scanTokenForensics(parsed.chain, parsed.address, c.env);
 
     const messageText =
-      `Ã°Å¸â€ºÂ¡Ã¯Â¸Â *NullClear Forensic Audit: ${scan.name} ($${scan.symbol})*\n` +
-      `Ã¢â‚¬Â¢ *Verdict*: \`${scan.verdict}\` (${scan.score}/100)\n` +
-      `Ã¢â‚¬Â¢ *Agent Action*: \`${scan.recommendedAgentAction}\`\n` +
-      `Ã¢â‚¬Â¢ *Chain*: \`${scan.chain.toUpperCase()}\` (Block \`#${scan.provenance.blockNumber}\`)\n` +
-      `Ã¢â‚¬Â¢ *Taxes*: \`${scan.evidence.buyTaxPercent}% Buy\` / \`${scan.evidence.sellTaxPercent}% Sell\`\n` +
-      `Ã¢â‚¬Â¢ *Proxy*: \`${scan.evidence.isProxy ? `Yes (${scan.evidence.proxyType} -> ${scan.evidence.implementationAddress})` : "No (Direct)"}\`\n` +
-      `Ã¢â‚¬Â¢ *Liquidity*: \`$${scan.evidence.liquidityUsd.toLocaleString()}\`\n` +
-      `Ã°Å¸â€â€” [Full Report & Provenance Receipt](${scan.links.webReportUrl})`;
+      `🛡️  *NullClear Forensic Audit: ${scan.name} ($${scan.symbol})*\n` +
+      `• *Verdict*: \`${scan.verdict}\` (${scan.score}/100)\n` +
+      `• *Agent Action*: \`${scan.recommendedAgentAction}\`\n` +
+      `• *Chain*: \`${scan.chain.toUpperCase()}\` (Block \`#${scan.provenance.blockNumber}\`)\n` +
+      `• *Taxes*: \`${scan.evidence.buyTaxPercent}% Buy\` / \`${scan.evidence.sellTaxPercent}% Sell\`\n` +
+      `• *Proxy*: \`${scan.evidence.isProxy ? `Yes (${scan.evidence.proxyType} -> ${scan.evidence.implementationAddress})` : "No (Direct)"}\`\n` +
+      `• *Liquidity*: \`$${scan.evidence.liquidityUsd.toLocaleString()}\`\n` +
+      `🔗 [Full Report & Provenance Receipt](${scan.links.webReportUrl})`;
 
     const inlineResponse = {
       method: "answerInlineQuery",
@@ -801,7 +801,7 @@ forensicsRouter.post("/v1/telegram/webhook", async (c) => {
         {
           type: "article",
           id: `${scan.chain}_${scan.address}`.slice(0, 60),
-          title: `${scan.verdict} (${scan.score}/100) Ã¢â‚¬â€ $${scan.symbol} on ${scan.chain.toUpperCase()}`,
+          title: `${scan.verdict} (${scan.score}/100) -  $${scan.symbol} on ${scan.chain.toUpperCase()}`,
           description: `${scan.recommendedAgentAction} | Buy: ${scan.evidence.buyTaxPercent}% Sell: ${scan.evidence.sellTaxPercent}% | Liq: $${scan.evidence.liquidityUsd.toLocaleString()}`,
           input_message_content: {
             message_text: messageText,
@@ -810,8 +810,8 @@ forensicsRouter.post("/v1/telegram/webhook", async (c) => {
           reply_markup: {
             inline_keyboard: [
               [
-                { text: "Ã°Å¸â€Â Open Forensic Scorecard", url: scan.links.webReportUrl },
-                { text: "Ã°Å¸ÂÂ¦ Share on X", url: scan.links.xShareIntentUrl }
+                { text: "🔍 Open Forensic Scorecard", url: scan.links.webReportUrl },
+                { text: "🐦 Share on X", url: scan.links.xShareIntentUrl }
               ]
             ]
           }
@@ -834,13 +834,13 @@ forensicsRouter.post("/v1/telegram/webhook", async (c) => {
       chat_id: chatId,
       parse_mode: "Markdown",
       text:
-        "Ã°Å¸â€ºÂ¡Ã¯Â¸Â *NullClear On-Chain Forensics Bot (Zero-Key V2.2)*\n\nSend any Base, Ethereum, or Solana contract address (e.g. `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) or use `@NullClearBot <address>` inline for an instant proxy, bytecode & honeypot audit."
+        "🛡️  *NullClear On-Chain Forensics Bot (Zero-Key V2.2)*\n\nSend any Base, Ethereum, or Solana contract address (e.g. `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) or use `@NullClearBot <address>` inline for an instant proxy, bytecode & honeypot audit."
     });
   }
 
   const scan = await scanTokenForensics(parsed.chain, parsed.address, c.env);
   const replyText =
-    `Ã°Å¸â€ºÂ¡Ã¯Â¸Â *NullClear Forensic Audit Ã¢â‚¬â€ $${scan.symbol} (${scan.chain.toUpperCase()})*\n\n` +
+    `🛡️  *NullClear Forensic Audit -  $${scan.symbol} (${scan.chain.toUpperCase()})*\n\n` +
     `*Verdict*: \`${scan.verdict}\` (*${scan.score}/100*)\n` +
     `*Recommended Action*: \`${scan.recommendedAgentAction}\`\n` +
     `*Contract*: \`${scan.address}\`\n` +
@@ -849,7 +849,7 @@ forensicsRouter.post("/v1/telegram/webhook", async (c) => {
     `*Liquidity*: \`$${scan.evidence.liquidityUsd.toLocaleString()}\` (\`${scan.evidence.lpLockedPercent}% Locked\`)\n` +
     `*Block Height*: \`#${scan.provenance.blockNumber}\`\n\n` +
     `${scan.llmDigest}\n\n` +
-    `Ã°Å¸â€â€” [Full Report](${scan.links.webReportUrl}) Ã¢â‚¬Â¢ [Markdown Twin](${scan.links.markdownTwinUrl})`;
+    `🔗 [Full Report](${scan.links.webReportUrl}) • [Markdown Twin](${scan.links.markdownTwinUrl})`;
 
   return c.json({
     method: "sendMessage",
@@ -859,8 +859,8 @@ forensicsRouter.post("/v1/telegram/webhook", async (c) => {
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "Ã°Å¸â€Â View Full Forensic Report", url: scan.links.webReportUrl },
-          { text: "Ã°Å¸ÂÂ¦ Share Scorecard on X", url: scan.links.xShareIntentUrl }
+          { text: "🔍 View Full Forensic Report", url: scan.links.webReportUrl },
+          { text: "🐦 Share Scorecard on X", url: scan.links.xShareIntentUrl }
         ]
       ]
     },
@@ -1320,20 +1320,20 @@ forensicsRouter.get("/scan/:address", (c) => {
 });
 
 // ============================================================================
-// 9. GET /x402 Ã¢â‚¬â€ Dedicated x402 Clearinghouse, EIP-3009 & Seller Gateway Product Tab
+// 9. GET /x402 -  Dedicated x402 Clearinghouse, EIP-3009 & Seller Gateway Product Tab
 // ============================================================================
 forensicsRouter.get("/x402", (c) => {
   return c.html(renderDevX402Html());
 });
 
 // ============================================================================
-// 10. GET /firewall Ã¢â‚¬â€ Trading Bot & DeFi Builder Pre-Swap Security Wedge
+// 10. GET /firewall -  Trading Bot & DeFi Builder Pre-Swap Security Wedge
 // ============================================================================
 forensicsRouter.get("/firewall", (c) => {
   return c.html(renderDevFirewallHtml());
 });
 
-// 11. GET /v1/verdict-card/:chain/:address(.svg) Ã¢â‚¬â€ Zero-dependency Edge-cached SVG share card
+// 11. GET /v1/verdict-card/:chain/:address(.svg) -  Zero-dependency Edge-cached SVG share card
 forensicsRouter.get("/v1/verdict-card/:chain/:address", async (c) => {
   const rawChain = c.req.param("chain") || "base";
   const rawAddrParam = c.req.param("address") || "";
@@ -1357,7 +1357,7 @@ forensicsRouter.get("/v1/verdict-card/:chain/:address", async (c) => {
   });
 });
 
-// 12. GET /verdict/:chain/:address Ã¢â‚¬â€ Public Token Verdict Scorecard & Share Page
+// 12. GET /verdict/:chain/:address -  Public Token Verdict Scorecard & Share Page
 forensicsRouter.get("/verdict/:chain/:address", async (c) => {
   const rawChain = c.req.param("chain") || "base";
   const rawAddrParam = c.req.param("address") || "";
