@@ -883,6 +883,18 @@ interface OracleSecurityConsensus {
   degradedSources: string[];
 }
 
+export function pickHighestLiquidityPairForChain(pairs: any[], chainId: string): any | null {
+  if (!Array.isArray(pairs) || !chainId) return null;
+  const target = chainId.toLowerCase();
+  const chainPairs = pairs.filter((p) => String(p?.chainId || "").toLowerCase() === target);
+  if (chainPairs.length === 0) return null;
+  return chainPairs.reduce((best, cur) => {
+    const bestLiq = typeof best?.liquidity?.usd === "number" && Number.isFinite(best.liquidity.usd) ? best.liquidity.usd : 0;
+    const curLiq = typeof cur?.liquidity?.usd === "number" && Number.isFinite(cur.liquidity.usd) ? cur.liquidity.usd : 0;
+    return curLiq > bestLiq ? cur : best;
+  });
+}
+
 async function queryEvmSecurityOracles(
   chain: SupportedEvmForensicChain,
   address: string,
@@ -983,8 +995,7 @@ async function queryEvmSecurityOracles(
   if (dexSettled.status === "fulfilled" && dexSettled.value) {
     const dexData: any = dexSettled.value;
     const pairs: any[] = Array.isArray(dexData?.pairs) ? dexData.pairs : [];
-    const chainPairs = pairs.filter((p) => p.chainId === meta.dexScreenerId);
-    const bestPair = chainPairs[0] || pairs[0];
+    const bestPair = pickHighestLiquidityPairForChain(pairs, meta.dexScreenerId);
     if (bestPair) {
       dexOk = true;
       sourcesAgreed.push("dexscreener");
@@ -1174,10 +1185,7 @@ async function scanSolanaToken(
   let dexOk = false;
   if (dexSettled.status === "fulfilled" && dexSettled.value) {
     const dex: any = dexSettled.value;
-    const solPairs = Array.isArray(dex?.pairs)
-      ? dex.pairs.filter((p: any) => p.chainId === "solana")
-      : [];
-    const p = solPairs[0] || dex?.pairs?.[0];
+    const p = pickHighestLiquidityPairForChain(Array.isArray(dex?.pairs) ? dex.pairs : [], "solana");
     if (p) {
       dexOk = true;
       sourcesAgreed.push("dexscreener");
@@ -2638,9 +2646,13 @@ export async function simulateTransactionPreflight(
       ? simTouchesScamDrainer && !anyAbortsDrainer && !diffHasDrainerApproval
         ? `PRE-FLIGHT WARNING (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}): Call to ${primary.to} interacts with a known ScamSniffer drainer address.${diffsNote} Action: ABORT_DRAINER_APPROVAL.`
         : `PRE-FLIGHT WARNING (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}): Call to ${primary.to} succeeds (${simOutcome.estimatedGas} gas) but grants UNLIMITED approval to unverified spender${simTouchesScamDrainer ? " and touches a known ScamSniffer drainer address" : ""}.${diffsNote} Action: ABORT_DRAINER_APPROVAL.`
-      : `PRE-FLIGHT SIMULATION PASSED (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}, ${simOutcome.simulationMode}): ${callsList.length} call(s) to ${primary.to} (${
-          decodedCall?.signature || "transfer/call"
-        }) succeeded with ${simOutcome.estimatedGas.toLocaleString()} gas.${diffsNote} Safe to execute.`;
+      : recommendedAgentAction === "CAUTION_HIGH_RISK"
+        ? `PRE-FLIGHT CAUTION (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}, ${simOutcome.simulationMode}): ${callsList.length} call(s) to ${primary.to} (${
+            decodedCall?.signature || "transfer/call"
+          }) succeeded with ${simOutcome.estimatedGas.toLocaleString()} gas, but approval or spender risk requires review.${diffsNote} Action: CAUTION_HIGH_RISK.`
+        : `PRE-FLIGHT SIMULATION PASSED (${evmChain.toUpperCase()} block #${simOutcome.blockNumber}, ${simOutcome.simulationMode}): ${callsList.length} call(s) to ${primary.to} (${
+            decodedCall?.signature || "transfer/call"
+          }) succeeded with ${simOutcome.estimatedGas.toLocaleString()} gas.${diffsNote} Safe to execute.`;
 
   return {
     llmDigest,
