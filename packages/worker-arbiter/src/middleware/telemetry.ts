@@ -507,8 +507,8 @@ telemetryRouter.get("/funnel", async (c) => {
 });
 
 const TELEMETRY_HISTORY_CACHE_CONTROL = "public, max-age=15, s-maxage=60, stale-while-revalidate=120";
-const TELEMETRY_HISTORY_KV_TTL_SECONDS = 60;
-const TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS = 86400;
+const TELEMETRY_HISTORY_KV_TTL_SECONDS = 120;
+const TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS = 604800;
 
 function scheduleWaitUntil(
   c: { executionCtx?: { waitUntil?: (promise: Promise<unknown>) => void } },
@@ -560,9 +560,12 @@ export async function serveLiveHistoryResponse(
   }
 
   const kvCache = c.env.DB ? (c.env.NULLCLEAR_CACHE || c.env.KV) : undefined;
+  const kvVersion = mode === "html" ? "v4" : "v3";
   const kvSuffix = `${mode}:${limit}:${filter}:${search.slice(0, 64)}`;
-  const kvKey = `telemetry:history:v2:${kvSuffix}`;
-  const kvStaleKey = `telemetry:history:lastgood:v2:${kvSuffix}`;
+  const kvKey = `telemetry:history:${kvVersion}:${kvSuffix}`;
+  const kvStaleKey = `telemetry:history:lastgood:${kvVersion}:${kvSuffix}`;
+  const kvSharedReportKey = `telemetry:history:report:v3:${limit}:${filter}:${search.slice(0, 64)}`;
+  const kvSharedStaleReportKey = `telemetry:history:report:lastgood:v3:${limit}:${filter}:${search.slice(0, 64)}`;
   if (kvCache) {
     try {
       const cachedBody = await kvCache.get(kvKey);
@@ -578,20 +581,131 @@ export async function serveLiveHistoryResponse(
         }
         return kvRes;
       }
+      // If mode-specific cache missed (e.g. HTML cold miss), reuse the shared JSON report if fresh!
+      if (mode === "html") {
+        const sharedReportRaw = await kvCache.get(kvSharedReportKey);
+        if (sharedReportRaw) {
+          const parsed = JSON.parse(sharedReportRaw) as PaymentDiagnosticsReport;
+          const htmlBody = renderLiveHistoryDiagnosticsHtml(parsed);
+          const kvHeaders = new Headers({
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": TELEMETRY_HISTORY_CACHE_CONTROL,
+            "X-NullClear-Cache": "KV_SHARED_HIT"
+          });
+          const kvRes = new Response(htmlBody, { status: 200, headers: kvHeaders });
+          if (edgeCache) {
+            scheduleWaitUntil(c, edgeCache.put(edgeCacheReq, kvRes.clone()).catch(() => {}));
+          }
+          scheduleWaitUntil(
+            c,
+            kvCache.put(kvKey, htmlBody, { expirationTtl: TELEMETRY_HISTORY_KV_TTL_SECONDS }).catch(() => {})
+          );
+          return kvRes;
+        }
+      }
     } catch {}
   }
 
   const store = getArbiterStore(c.env);
-  const report = await store.getProductHistoryAndDiagnostics({ limit, filter, search });
+  let report: PaymentDiagnosticsReport;
+  try {
+    report = await store.getProductHistoryAndDiagnostics({ limit, filter, search });
+  } catch {
+    // D1 threw (e.g. "D1 DB is overloaded") — serve last-good snapshot instead of leaking a raw JSON error
+    report = {
+      generatedAt: Date.now(),
+      filterApplied: filter,
+      executiveDiagnosis: {
+        headline: "Telemetry temporarily serving cached snapshot while D1 cools down.",
+        reasonsWhyNotPaying: []
+      },
+      dailySeries: [],
+      counters24h: {
+        totalRequests: 0,
+        realProductUses: 0,
+        executedFreeTier200: 0,
+        paidSettled200: 0,
+        realAgentUnpaid402: 0,
+        freeTierExhausted402: 0,
+        indexerBot402Probes: 0,
+        preBilling400Errors: 0,
+        publicScorecardReads: 0,
+        mcpHandshakes: 0,
+        mcpToolCalls: 0
+      },
+      counters7d: {
+        totalRequests: 0,
+        realProductUses: 0,
+        executedFreeTier200: 0,
+        paidSettled200: 0,
+        realAgentUnpaid402: 0,
+        freeTierExhausted402: 0,
+        indexerBot402Probes: 0,
+        preBilling400Errors: 0,
+        publicScorecardReads: 0,
+        mcpHandshakes: 0,
+        mcpToolCalls: 0
+      },
+      quotaMeters: {
+        todayDate: new Date().toISOString().slice(0, 10),
+        activeCallersToday: 0,
+        totalFreeCallsToday: 0,
+        avgCallsPerCallerToday: 0,
+        maxCallsBySingleCallerToday: 0,
+        callersHittingPaywallToday: 0,
+        callersHittingPaywall7d: 0,
+        activeCallers7d: 0,
+        recentCallers: []
+      },
+      qualifiedFunnel: {
+        methodology: "",
+        qualifiedCallers24h: 0,
+        qualifiedCallers7d: 0,
+        qualifiedUnpaid402Callers7d: 0,
+        repeatQualifiedCallersD2Plus: 0,
+        activePrepaidPasses: 0,
+        passConversionPct: 0,
+        latencyByChain: {}
+      },
+      productBreakdown: [],
+      ledgerSummary: {
+        totalPassedClearings: 0,
+        totalVoidedClearings: 0,
+        totalClearedVolumeUsdc: "0.0000",
+        activePrepaidPasses: 0,
+        totalPassCreditsRemaining: 0,
+        recentClearings: [],
+        recentForensicScans: []
+      },
+      events: [],
+      degraded: true
+    };
+  }
 
   // If any D1 query failed transiently, NEVER poison KV or Edge Cache with partial/zero data.
-  // Instead, serve the last known good snapshot from KV if available.
+  // Instead, serve the last known good snapshot from KV (mode-specific OR shared report) if available.
   if (report.degraded) {
     if (kvCache) {
       try {
         const staleBody = await kvCache.get(kvStaleKey);
         if (staleBody) {
           return new Response(staleBody, {
+            status: 200,
+            headers: new Headers({
+              "Content-Type": mode === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=5, s-maxage=10",
+              "X-NullClear-Cache": "STALE_FALLBACK"
+            })
+          });
+        }
+        const sharedStaleRaw = await kvCache.get(kvSharedStaleReportKey);
+        if (sharedStaleRaw) {
+          const parsed = JSON.parse(sharedStaleRaw) as PaymentDiagnosticsReport;
+          const fallbackBody =
+            mode === "html"
+              ? renderLiveHistoryDiagnosticsHtml(parsed)
+              : sharedStaleRaw;
+          return new Response(fallbackBody, {
             status: 200,
             headers: new Headers({
               "Content-Type": mode === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
@@ -639,9 +753,16 @@ export async function serveLiveHistoryResponse(
   const res = new Response(body, { status: 200, headers });
 
   if (kvCache) {
+    const reportJson = JSON.stringify({
+      success: true,
+      ...report,
+      _nullclear: buildNullClearMetadata({ verified: true })
+    });
     const kvPutPromise = Promise.all([
       kvCache.put(kvKey, body, { expirationTtl: TELEMETRY_HISTORY_KV_TTL_SECONDS }).catch(() => {}),
-      kvCache.put(kvStaleKey, body, { expirationTtl: TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS }).catch(() => {})
+      kvCache.put(kvStaleKey, body, { expirationTtl: TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS }).catch(() => {}),
+      kvCache.put(kvSharedReportKey, reportJson, { expirationTtl: TELEMETRY_HISTORY_KV_TTL_SECONDS }).catch(() => {}),
+      kvCache.put(kvSharedStaleReportKey, reportJson, { expirationTtl: TELEMETRY_HISTORY_STALE_KV_TTL_SECONDS }).catch(() => {})
     ]);
     scheduleWaitUntil(c, kvPutPromise);
   }

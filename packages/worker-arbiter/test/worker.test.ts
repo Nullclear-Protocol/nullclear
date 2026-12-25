@@ -4876,7 +4876,7 @@ describe("NullClear Worker Arbiter Test Suite", () => {
     } as any;
     const d1Env = { ...testEnv, DB: mockDb, NULLCLEAR_CACHE: mockKv };
 
-    // 1. Healthy miss populates both v2 fresh cache and lastgood snapshot
+    // 1. Healthy miss populates both v3 fresh cache and lastgood snapshot
     const okRes = await app.fetch(
       new Request("https://nullclear.dev/v1/telemetry/history?limit=50&filter=real_agents"),
       d1Env
@@ -4887,7 +4887,7 @@ describe("NullClear Worker Arbiter Test Suite", () => {
     expect(okJson.ledgerSummary.totalPassedClearings).toBe(82);
 
     // 2. Expire only the 60s fresh key, trigger a D1 overload, and confirm STALE_FALLBACK serves 82 (not 0)
-    kvMap.delete("telemetry:history:v2:json:50:real_agents:");
+    kvMap.delete("telemetry:history:v3:json:50:real_agents:");
     failClearings = true;
     const fallbackRes = await app.fetch(
       new Request("https://nullclear.dev/v1/telemetry/history?limit=50&filter=real_agents"),
@@ -4897,7 +4897,7 @@ describe("NullClear Worker Arbiter Test Suite", () => {
     expect(fallbackRes.headers.get("X-NullClear-Cache")).toBe("STALE_FALLBACK");
     const fallbackJson = (await fallbackRes.json()) as any;
     expect(fallbackJson.ledgerSummary.totalPassedClearings).toBe(82);
-    expect(kvMap.has("telemetry:history:v2:json:50:real_agents:")).toBe(false);
+    expect(kvMap.has("telemetry:history:v3:json:50:real_agents:")).toBe(false);
 
     // 3. With no lastgood snapshot, degraded response must bypass caching (no-store)
     kvMap.clear();
