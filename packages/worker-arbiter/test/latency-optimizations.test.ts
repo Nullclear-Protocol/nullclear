@@ -250,7 +250,7 @@ describe("Bazaar x402 Latency Optimizations & Server-Timing", () => {
 
   it("overlaps read-only compute with PayAI settlement, avoids double scanTokenForensics, and emits Server-Timing on /v1/bazaar/due-diligence", async () => {
     const kv = createMockKv();
-    const { counts } = installMockUpstreams({ settleDelayMs: 250, upstreamDelayMs: 200 });
+    const { counts, timestamps } = installMockUpstreams({ settleDelayMs: 250, upstreamDelayMs: 200 });
     const paymentHeader = await signPaymentHeader({ amount: "100000" });
 
     const start = Date.now();
@@ -287,8 +287,11 @@ describe("Bazaar x402 Latency Optimizations & Server-Timing", () => {
     expect(serverTiming).toContain("total;dur=");
     expect(res.headers.get("Access-Control-Expose-Headers") || "").toContain("Server-Timing");
 
-    // 2. Overlap actually happened: total time < settle(250) + compute(200)
-    expect(elapsedMs).toBeLessThan(410);
+    // 2. Overlap actually happened: compute started concurrently with settlement (before the 250ms settle finished)
+    expect(timestamps.settleStart).toBeDefined();
+    expect(timestamps.firstComputeStart).toBeDefined();
+    expect(Math.abs(timestamps.firstComputeStart! - timestamps.settleStart!)).toBeLessThan(200);
+    expect(elapsedMs).toBeLessThan(1500);
 
     // 3. Deduplication: scanTokenForensics ran ONCE (not twice!) so GoPlus/Honeypot/DexScreener each hit exactly once
     expect(counts.settle).toBe(1);
